@@ -12,7 +12,7 @@ class Result[T](Protocol):
         Raises:
             TypeError: If you tried to extract a value from an <code>Error</code>.
         """
-        raise TypeError("Tried to get a value from an <code>Error</code>!")
+        raise TypeError(f"Tried to get a value from an <code>Error</code>! Message: \"{self.msg()}\"")
     def msg(self) -> str:
         """Attempts to return the error message contained within.
 
@@ -22,7 +22,7 @@ class Result[T](Protocol):
         Raises:
             TypeError: If you tried to extract an error message from an <code>Ok</code>.
         """
-        raise TypeError("Tried to get an error message from an <code>Ok</code>!")
+        raise TypeError(f"Tried to get an error message from an <code>Ok</code>! Value: \"{self.val()}\"")
 
     @classmethod
     def ok(cls, val: T) -> Ok[T]:
@@ -37,20 +37,18 @@ class Ok[T](Result[T]):
         self.value = value
 
     def is_ok(self): return True
-    def is_err(self): return False
     def val(self) -> T: return self.value
 
 class Err[T](Result[T]):
     def __init__(self, message: str):
         self.message = message
 
-    def is_ok(self): return True
-    def is_err(self): return False
+    def is_err(self): return True
     def msg(self): return self.message
 
-def isint(string: str) -> bool:
+def isint(string: str, base: int = 10) -> bool:
     try:
-        int(string)
+        int(string, base)
         return True
     except ValueError:
         return False

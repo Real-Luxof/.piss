@@ -1,0 +1,4 @@
+jmt always
+:HERE
+kbpl
+jmp :HERE
