@@ -21,6 +21,7 @@ OPS = {
     "draw": 18,
     "kbav": 19,
     "kbpl": 20,
+    "time": 21,
     "+": 1,
     "-": 2,
     "*": 3,
@@ -69,7 +70,11 @@ REGS = {
     "reg8": "8",
     "reg9": "9",
     "reg10": "10",
-    "reg11": "11"
+    "reg11": "11",
+    # these aren't registers but you couldn't pay me to care
+    # (you probably could but i'm not getting paid)
+    "param1": "1",
+    "param2": "2"
 }
 
 
@@ -171,18 +176,19 @@ def pad_left_to_16(string: str) -> str:
 
 def to_binary(line: str) -> Result[str]:
     sline = line.split(" ")
-    ret = ""
+    op = ""
+    a = ""
 
     if sline[0] not in OPS.keys():
         return Result.err(f"{sline[0]} is not an existing opcode.")
 
-    ret += bin(int(OPS[sline[0]]))
+    op = bin(int(OPS[sline[0]]))
 
-    if len(sline) < 2: return Result.ok(ret + "0" * 32)
-    ret += pad_left_to_16(bin(int(sline[1]))[2::])
+    if len(sline) < 2: return Result.ok(op + "0" * 32)
+    a = pad_left_to_16(bin(int(sline[1]))[2::])
 
-    if len(sline) < 3: return Result.ok(ret + "0" * 16)
-    return Result.ok(ret + pad_left_to_16(bin(int(sline[2]))[2::]))
+    if len(sline) < 3: return Result.ok(op + "0" * 16 + a)
+    return Result.ok(op + pad_left_to_16(bin(int(sline[2]))[2::]) + a)
 
 
 def ass(file: str) -> Result[str]:
