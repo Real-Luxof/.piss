@@ -1,15 +1,24 @@
 from enum import Enum
-from typing import Protocol
+from typing import Protocol, Callable, Optional
+from lib import Result, isint
 
-class TopTokenType(Enum):
+class TokenType(Enum):
     VARIABLE_DECLARATION = 1,
-    LINE_SEPARATOR = 2
+    LINE_SEPARATOR = 2,
+    EQUATION = 3,
+    FUNCTION = 4
 
-class TopLevelToken(Protocol):
-    def type(self) -> TopTokenType:
+class Token(Protocol):
+    def top_level(self) -> bool:
+        ...
+    def type(self) -> TokenType:
         ...
 
-class VariableDeclarationToken(TopLevelToken):
+class LineSeperatorToken(Token):
+    def top_level(self) -> bool: return True
+    def type(self) -> TokenType: return TokenType.LINE_SEPARATOR
+
+class VariableDeclarationToken(Token):
     RELAXED_REGEX = r"(?<name>\S+)\s*(?<assigner>\S+)\s*(?<value>.*)"
     STRICT_REGEX = r"(?<name>\D[a-zA-Z1-9]*)\s*(?<assigner>(\+|-|\*|\/|\%|\*\*)?=)\s*(?<value>.+)"
 
@@ -17,13 +26,196 @@ class VariableDeclarationToken(TopLevelToken):
         self,
         var: str,
         assignment_op: str,
-        equation: list[str]
+        equation: EquationToken
     ):
         self.var = var
         self.assignment_op = assignment_op
         self.equation = equation
 
-    def type(self) -> TopTokenType: return TopTokenType.VARIABLE_DECLARATION
+    def top_level(self) -> bool: return True
+    def type(self) -> TokenType: return TokenType.VARIABLE_DECLARATION
 
-class LineSeperatorToken(TopLevelToken):
-    def type(self) -> TopTokenType: return TopTokenType.LINE_SEPARATOR
+class EquationToken(Token):
+    OPS = ["+", "-", "*", "/", "%", "**", "==", "!=", "&", "&&", "|", "||", "^", "<<", ">>", "~", "!", "-", "@"]
+    UNARIES = ["~", "!", "-", "@"]
+    precedence = {
+        "@": 12, # pointer accessor
+        "~": 11,
+        "!": 11,
+        "-": 11,
+        "**": 10,
+        "*": 9,
+        "/": 9,
+        "%": 9,
+        "+": 8,
+        "-": 8,
+        "<<": 7,
+        ">>": 7,
+        "<": 6,
+        "<=": 6,
+        ">": 6,
+        ">=": 6,
+        "==": 5,
+        "!=": 5,
+        "&": 4,
+        "^": 3,
+        "|": 2,
+        "&&": 1,
+        "||": 0
+    }
+    right_assoc = ["@", "~", "!", "-", "**"]
+    @classmethod
+    def shunting_yard(cls, equation: list[str]) -> Result[list[str]]:
+        processed_eq = []
+        for part in equation:
+            term = ""
+            if part[0] in cls.UNARIES:
+                processed_eq.append(part[0])
+                term = part[1::]
+            else:
+                term = part
+
+            if "(" in term:
+                processed_eq.append(term[:term.index("(") + 1:])
+                processed_eq.append("(")
+                processed_eq.append(term[term.index("(") + 1::])
+                continue
+
+            if term.startswith("0x"):
+                if not isint(term, 16):
+                    return Result.err(f"{term} is NOT a valid hexadecimal number.")
+                term = str(int(term, 16))
+
+            elif term.startswith("0o"):
+                if not isint(term, 8):
+                    return Result.err(f"{term} is NOT a valid octal number.")
+                term = str(int(term, 8))
+
+            elif term.startswith("0b"):
+                if not isint(term, 2):
+                    return Result.err(f"{term} is NOT a valid binary number.")
+                term = str(int(term, 2))
+    
+            processed_eq.append(term)
+
+        out_queue = []
+        op_stack = []
+        next_lp_is_function: int = -1
+        is_function_stack: list[int] = []
+
+        token = ""
+        while len(processed_eq) > 0:
+            token = processed_eq.pop(0)
+
+            if isint(token):
+                out_queue.append(token)
+
+            elif token.endswith("("):
+                next_lp_is_function = 0
+                op_stack.append(token)
+
+            elif token in cls.OPS:
+                while (
+                    len(op_stack) > 0 and
+                    op_stack[1] != "(" and
+                    (cls.precedence[op_stack[1]] > cls.precedence[token] or (cls.precedence[op_stack[1]] == cls.precedence[token] and token not in cls.right_assoc))
+                ):
+                    out_queue.append(op_stack.pop())
+                op_stack.append(token)
+
+            elif token == ",":
+                if len(is_function_stack) == 0 or is_function_stack[-1] == -1:
+                    return Result.err(f"Comma found outside of function.")
+                is_function_stack[-1] += 1
+                while op_stack[-1] != "(":
+                    out_queue.append(op_stack.pop())
+                out_queue.append(token)
+
+            elif token == "(":
+                is_function_stack.append(next_lp_is_function)
+                next_lp_is_function = -1
+                op_stack.append(token)
+
+            elif token == ")":
+                if len(is_function_stack) == 0:
+                    return Result.err(f"Mismatched parenthesis: right parenthesis missed a corresponding left parenthesis.")
+                while op_stack[-1] != "(":
+                    out_queue.append(op_stack.pop())
+                op_stack.pop()
+                if is_function_stack[-1] > -1:
+                    out_queue.append(is_function_stack[-1])
+                    out_queue.append(op_stack.pop())
+
+            else:
+                return Result.err(f"Unknown symbol in equation: {token}")
+
+        while len(op_stack) > 0:
+            out_queue.append(op_stack.pop())
+
+        return Result.ok(out_queue)
+
+    @classmethod
+    def of_infix(cls, equation_infix: list[str]) -> Result[EquationToken]:
+        token = cls.shunting_yard(equation_infix)
+        if token.is_err(): return Result.err(token.msg())
+        return Result.ok(EquationToken(token.val()))
+
+    def __init__(
+        self,
+        equation_postfix: list[str]
+    ):
+        self.equation_postfix = equation_postfix
+
+    def top_level(self) -> bool: return False
+    def type(self) -> TokenType: return TokenType.EQUATION
+    
+    def validate(
+        self,
+        variables: list[str],
+        functions: list[str]
+    ) -> tuple[list[str], list[str]]:
+        """Returns a list of variables and functions respectively that are present in the equation but do not exist in the given arguments."""
+        missing_vars = []
+        missing_funs = []
+        for term in self.equation_postfix:
+            if term in self.OPS or isint(term): continue
+            elif term.endswith("("):
+                if term[:-1:] not in functions: missing_funs.append(term[:-1:])
+            elif term not in missing_vars: missing_vars.append(term)
+
+        return (missing_vars, missing_funs)
+    
+    """def evaluate(
+        self,
+        variables: dict[str, int]
+        function_caller: Callable[[str, list[int]], Optional[int]],
+        ram: dict[int, int]
+    ) -> int:
+        operands = []
+        for token in self.equation_postfix:
+            if isint(token):
+                operands.append(token)
+            elif token in OPS:
+                match token:
+                    case "@":"""
+
+class FunctionToken(Token, Protocol):
+    def top_level(self) -> bool: return True
+    def type(self) -> TokenType: return TokenType.FUNCTION
+    def is_lazy(self) -> bool:
+        ...
+
+class RigorousFunctionToken(Token):
+    def __init__(self, args: list[str], statements: list[Token]):
+        self.args = args
+        self.statements = statements
+
+    def is_lazy(self) -> bool: return False
+
+class LazyFunctionToken(Token):
+    """Useful for the lexer. Does not exist beyond the lexing stage."""
+    def __init__(self, args: list[str], statements: list[Optional[Token]]):
+        self.args = args
+        self.statements = statements
+
+    def is_lazy(self) -> bool: return True
