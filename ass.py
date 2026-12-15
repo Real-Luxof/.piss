@@ -5,8 +5,8 @@ OPS = {
     "sub": 2,
     "mult": 3,
     "mov": 4,
-    "ovr": 5,
-    "stp": 6,
+    #"ovr": 5,
+    #"stp": 6,
     "cmp": 7,
     "jmt": 8,
     "jmp": 9,
@@ -165,6 +165,9 @@ def check_and_preprocess_nums_and_regs(line: str) -> Result[str]:
         elif word in REGS.keys():
             sline[word_idx] = REGS[word]
 
+        elif word.removeprefix("$") in REGS.keys():
+            sline[word_idx] = "$" + REGS[word.removeprefix("$")]
+
     return Result.ok(" ".join(sline))
 
 
@@ -184,13 +187,23 @@ def to_binary(line: str) -> Result[str]:
     if sline[0] not in OPS.keys():
         return Result.err(f"{sline[0]} is not an existing opcode.")
 
-    op = bin(int(OPS[sline[0]]))
+    op = "0b" + pad_left_to_16(bin(int(OPS[sline[0]]))[2::])
 
     if len(sline) < 2: return Result.ok(op + "0" * 32)
-    a = pad_left_to_16(bin(int(sline[1]))[2::])
+    a = sline[1]
+    if a.startswith("$"):
+        op = "0b1" + op[3::]
+        a = a[1::]
+    a = pad_left_to_16(bin(int(a))[2::])
 
     if len(sline) < 3: return Result.ok(op + "0" * 16 + a)
-    return Result.ok(op + pad_left_to_16(bin(int(sline[2]))[2::]) + a)
+    b = sline[2]
+    if b.startswith("$"):
+        op = "0b" + op[2] + "1" + op[4::]
+        b = b[1::]
+    b = pad_left_to_16(bin(int(b))[2::])
+
+    return Result.ok(op + b + a)
 
 
 def ass(file: str) -> Result[str]:
