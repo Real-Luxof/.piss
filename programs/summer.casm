@@ -1,0 +1,3 @@
+mov 2 FREE1
+mov 3 FREE2
+add $FREE1 $FREE2
