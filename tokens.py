@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Protocol, Optional
+from typing import Collection, Optional, Protocol, runtime_checkable
 from lib import Result, isint
 
 class TokenType(Enum):
@@ -9,10 +9,17 @@ class TokenType(Enum):
     FUNCTION = 4,
     IF = 5,
     ELIF = 6,
-    ELSE = 7
+    ELSE = 7,
+    LABEL = 8,
+    GOTO = 9
 
 class Token(Protocol):
     def type(self) -> TokenType:
+        ...
+
+@runtime_checkable
+class RecursiveToken(Token, Protocol):
+    def nested(self) -> list[Token]:
         ...
 
 class LineSeperatorToken(Token):
@@ -171,21 +178,20 @@ class EquationToken(Token):
     
     def validate(
         self,
-        variables: list[str],
-        functions: list[str]
-    ) -> tuple[list[str], list[str]]:
+        variables: Collection[str],
+        functions: Collection[str]
+    ) -> tuple[set[str], set[str]]:
         """Returns a list of variables and functions respectively that are present in the equation but do not exist in the given arguments."""
-        missing_vars = []
-        missing_funs = []
+        missing_vars = set()
+        missing_funs = set()
         for term in self.equation:
             if term in self.OPS or isint(term): continue
-            elif term.endswith("("):
-                if term[:-1:] not in functions: missing_funs.append(term[:-1:])
-            elif term not in missing_vars: missing_vars.append(term)
+            elif term.endswith("("): missing_funs.add(term[:-1:])
+            else: missing_vars.add(term)
 
         return (missing_vars, missing_funs)
 
-class FunctionToken(Token, Protocol):
+class FunctionToken(RecursiveToken, Protocol):
     REGEX: str = r"fn (?<name>[^\(]+)\((?<args>([^,\)\s]+(,\s*)?)*)\) then"
     ARGUMENTS_REGEX: str = r"(?<name>[^,\)\s]+)(,\s*)?"
 
@@ -200,6 +206,7 @@ class RigorousFunctionToken(FunctionToken):
         self.statements = statements
 
     def is_lazy(self) -> bool: return False
+    def nested(self) -> list[Token]: return self.statements
 
 class LazyFunctionToken(FunctionToken):
     """Useful for the lexer. Does not exist beyond the lexing stage."""
@@ -209,15 +216,14 @@ class LazyFunctionToken(FunctionToken):
         self.statements = statements
 
     def is_lazy(self) -> bool: return True
-
+    def nested(self) -> list[Token]: return self.statements # type: ignore
 
 class IfType(Enum):
     IF = 5
     ELIF = 6
     ELSE = 7
 
-
-class IfToken(Token, Protocol):
+class IfToken(RecursiveToken, Protocol):
     REGEX: str = r"if \((?<equation>[^\)]+)\) then"
 
     def is_lazy(self) -> bool:
@@ -231,6 +237,7 @@ class RigorousIfToken(IfToken):
 
     def is_lazy(self) -> bool: return False
     def type(self) -> TokenType: return self.kind_of_if # type: ignore
+    def nested(self) -> list[Token]: return self.statements
 
 class LazyIfToken(IfToken):
     """Useful for the lexer. Does not exist beyond the lexing stage."""
@@ -241,3 +248,16 @@ class LazyIfToken(IfToken):
 
     def is_lazy(self) -> bool: return True
     def type(self) -> TokenType: return self.kind_of_if # type: ignore
+    def nested(self) -> list[Token]: return self.statements # type: ignore
+
+class LabelToken(Token):
+    def __init__(self, name: str):
+        self.name = name
+
+    def type(self) -> TokenType: return TokenType.LABEL
+
+class GotoToken(Token):
+    def __init__(self, to: str):
+        self.to = to
+
+    def type(self) -> TokenType: return TokenType.GOTO

@@ -2,7 +2,7 @@
 
 from string import punctuation
 from typing import Optional
-from tokens import EquationToken, FunctionToken, IfType, LazyFunctionToken, LazyIfToken, Token, VariableDeclarationToken, LineSeperatorToken
+from tokens import EquationToken, FunctionToken, GotoToken, IfType, LabelToken, LazyFunctionToken, LazyIfToken, Token, VariableDeclarationToken, LineSeperatorToken
 from lib import isint
 import re
 
@@ -89,6 +89,18 @@ def try_match_if(
     )
 
 
+def try_match_label(
+    line_str: str
+) -> Optional[LabelToken]:
+    return LabelToken(line_str[5::]) if line_str.startswith("LABEL ") else None
+
+
+def try_match_goto(
+    line_str: str
+) -> Optional[GotoToken]:
+    return GotoToken(line_str[4::]) if line_str.startswith("GOTO ") else None
+
+
 def lex(
     file_str: str
 ) -> list[Optional[Token]]:
@@ -109,30 +121,37 @@ def lex(
         variable = try_match_variable_declare(line)
         function = try_match_function(line)
         if_t = try_match_if(line)
+        label = try_match_label(line)
+        goto = try_match_goto(line)
 
         if variable != None:
             ret.append(variable)
         elif function != None:
+            if f"end fn {function.name}" not in file[line_idx::]:
+                ret.append(None)
+
             up_to = line_idx
             while file[up_to] != f"end fn {function.name}": up_to += 1
+            line_idx = up_to + 1
+
             function.statements = lex("\n".join(file[line_idx:up_to:]))
+            ret.append(function)
         elif if_t != None:
+            if "end if" not in file[line_idx::]:
+                ret.append(None)
+
             up_to = line_idx
             while file[up_to] != f"end if": up_to += 1
+            line_idx = up_to + 1
+
             if_t.statements = lex("\n".join(file[line_idx:up_to:]))
+            ret.append(if_t)
+        elif label != None:
+            ret.append(label)
+        elif goto != None:
+            ret.append(goto)
         else:
             ret.append(None)
         ret.append(LineSeperatorToken())
 
     return ret
-
-
-if __name__ == "__main__":
-    from sys import argv
-
-    if len(argv) != 2:
-        print("Usage: py lexer.py [file]")
-        quit()
-
-    with open(argv[1], "r") as f:
-        print(lex(f.read()))
