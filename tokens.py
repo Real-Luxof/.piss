@@ -36,10 +36,11 @@ class VariableDeclarationToken(Token):
     def type(self) -> TokenType: return TokenType.VARIABLE_DECLARATION
 
 class EquationToken(Token):
-    OPS = ["+", "-", "*", "/", "%", "**", "==", "!=", "&", "&&", "|", "||", "^", "<<", ">>", "~", "!", "-", "@"]
-    UNARIES = ["~", "!", "-", "@"]
+    OPS = ["+", "-", "*", "/", "%", "**", "==", "!=", "&", "&&", "|", "||", "^", "<<", ">>", "~", "!", "-", "@", "#"]
+    UNARIES = ["~", "!", "-", "@", "#"]
     precedence = {
-        "@": 12, # pointer accessor
+        "@": 12, # pointer dereference
+        "#": 12, # reference
         "~": 11,
         "!": 11,
         "-": 11,
@@ -63,7 +64,8 @@ class EquationToken(Token):
         "&&": 1,
         "||": 0
     }
-    right_assoc = ["@", "~", "!", "-", "**"]
+    right_assoc = ["@", "#", "~", "!", "-", "**"]
+
     @classmethod
     def shunting_yard(cls, equation: list[str]) -> Result[list[str]]:
         processed_eq = []
@@ -162,9 +164,9 @@ class EquationToken(Token):
 
     def __init__(
         self,
-        equation_postfix: list[str]
+        equation: list[str]
     ):
-        self.equation_postfix = equation_postfix
+        self.equation = equation
 
     def top_level(self) -> bool: return False
     def type(self) -> TokenType: return TokenType.EQUATION
@@ -177,44 +179,35 @@ class EquationToken(Token):
         """Returns a list of variables and functions respectively that are present in the equation but do not exist in the given arguments."""
         missing_vars = []
         missing_funs = []
-        for term in self.equation_postfix:
+        for term in self.equation:
             if term in self.OPS or isint(term): continue
             elif term.endswith("("):
                 if term[:-1:] not in functions: missing_funs.append(term[:-1:])
             elif term not in missing_vars: missing_vars.append(term)
 
         return (missing_vars, missing_funs)
-    
-    """def evaluate(
-        self,
-        variables: dict[str, int]
-        function_caller: Callable[[str, list[int]], Optional[int]],
-        ram: dict[int, int]
-    ) -> int:
-        operands = []
-        for token in self.equation_postfix:
-            if isint(token):
-                operands.append(token)
-            elif token in OPS:
-                match token:
-                    case "@":"""
 
 class FunctionToken(Token, Protocol):
+    REGEX: str = r"fn (?<name>[^\(]+)\((?<args>([^,\)\s]+(,\s*)?)*)\) then"
+    ARGUMENTS_REGEX: str = r"(?<name>[^,\)\s]+)(,\s*)?"
+
     def top_level(self) -> bool: return True
     def type(self) -> TokenType: return TokenType.FUNCTION
     def is_lazy(self) -> bool:
         ...
 
-class RigorousFunctionToken(Token):
-    def __init__(self, args: list[str], statements: list[Token]):
+class RigorousFunctionToken(FunctionToken):
+    def __init__(self, name: str, args: list[str], statements: list[Token]):
+        self.name = name
         self.args = args
         self.statements = statements
 
     def is_lazy(self) -> bool: return False
 
-class LazyFunctionToken(Token):
+class LazyFunctionToken(FunctionToken):
     """Useful for the lexer. Does not exist beyond the lexing stage."""
-    def __init__(self, args: list[str], statements: list[Optional[Token]]):
+    def __init__(self, name: str, args: list[str], statements: list[Optional[Token]]):
+        self.name = name
         self.args = args
         self.statements = statements
 

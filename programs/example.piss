@@ -1,2 +1,8 @@
-hi;
-hello
+let a = 2
+let b = 3
+
+fn sum(a, b) then
+    return a + b
+end fn sum
+
+let c = sum(a, b)
