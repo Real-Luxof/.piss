@@ -1,21 +1,21 @@
 from enum import Enum
-from typing import Protocol, Callable, Optional
+from typing import Protocol, Optional
 from lib import Result, isint
 
 class TokenType(Enum):
     VARIABLE_DECLARATION = 1,
     LINE_SEPARATOR = 2,
     EQUATION = 3,
-    FUNCTION = 4
+    FUNCTION = 4,
+    IF = 5,
+    ELIF = 6,
+    ELSE = 7
 
 class Token(Protocol):
-    def top_level(self) -> bool:
-        ...
     def type(self) -> TokenType:
         ...
 
 class LineSeperatorToken(Token):
-    def top_level(self) -> bool: return True
     def type(self) -> TokenType: return TokenType.LINE_SEPARATOR
 
 class VariableDeclarationToken(Token):
@@ -32,7 +32,6 @@ class VariableDeclarationToken(Token):
         self.assignment_op = assignment_op
         self.equation = equation
 
-    def top_level(self) -> bool: return True
     def type(self) -> TokenType: return TokenType.VARIABLE_DECLARATION
 
 class EquationToken(Token):
@@ -168,7 +167,6 @@ class EquationToken(Token):
     ):
         self.equation = equation
 
-    def top_level(self) -> bool: return False
     def type(self) -> TokenType: return TokenType.EQUATION
     
     def validate(
@@ -191,7 +189,6 @@ class FunctionToken(Token, Protocol):
     REGEX: str = r"fn (?<name>[^\(]+)\((?<args>([^,\)\s]+(,\s*)?)*)\) then"
     ARGUMENTS_REGEX: str = r"(?<name>[^,\)\s]+)(,\s*)?"
 
-    def top_level(self) -> bool: return True
     def type(self) -> TokenType: return TokenType.FUNCTION
     def is_lazy(self) -> bool:
         ...
@@ -212,3 +209,35 @@ class LazyFunctionToken(FunctionToken):
         self.statements = statements
 
     def is_lazy(self) -> bool: return True
+
+
+class IfType(Enum):
+    IF = 5
+    ELIF = 6
+    ELSE = 7
+
+
+class IfToken(Token, Protocol):
+    REGEX: str = r"if \((?<equation>[^\)]+)\) then"
+
+    def is_lazy(self) -> bool:
+        ...
+
+class RigorousIfToken(IfToken):
+    def __init__(self, equation: EquationToken, statements: list[Token], kind_of_if: IfType):
+        self.equation = equation
+        self.statements = statements
+        self.kind_of_if = kind_of_if
+
+    def is_lazy(self) -> bool: return False
+    def type(self) -> TokenType: return self.kind_of_if # type: ignore
+
+class LazyIfToken(IfToken):
+    """Useful for the lexer. Does not exist beyond the lexing stage."""
+    def __init__(self, equation: EquationToken, statements: list[Optional[Token]], kind_of_if: IfType):
+        self.equation = equation
+        self.statements = statements
+        self.kind_of_if = kind_of_if
+
+    def is_lazy(self) -> bool: return True
+    def type(self) -> TokenType: return self.kind_of_if # type: ignore

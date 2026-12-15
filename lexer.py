@@ -1,6 +1,8 @@
+"""This thing does NOT just lex but I can't care"""
+
 from string import punctuation
 from typing import Optional
-from tokens import EquationToken, FunctionToken, LazyFunctionToken, Token, VariableDeclarationToken, LineSeperatorToken
+from tokens import EquationToken, FunctionToken, IfType, LazyFunctionToken, LazyIfToken, Token, VariableDeclarationToken, LineSeperatorToken
 from lib import isint
 import re
 
@@ -69,6 +71,24 @@ def try_match_function(
     )
 
 
+def try_match_if(
+    line_str: str
+) -> Optional[LazyIfToken]:
+    kind_of_if = IfType.IF
+    if not line_str.startswith("if "):
+        if not line_str.startswith("elif "):
+            if not line_str.startswith("else"): return None
+            kind_of_if = IfType.ELSE
+        else: kind_of_if = IfType.ELIF
+    elif not line_str.endswith(" then"): return None
+
+    return LazyIfToken(
+        EquationToken(line_str.split(" ")[1:-1:]), # also take out when parsing, like vars!
+        [],
+        kind_of_if
+    )
+
+
 def lex(
     file_str: str
 ) -> list[Optional[Token]]:
@@ -88,6 +108,7 @@ def lex(
 
         variable = try_match_variable_declare(line)
         function = try_match_function(line)
+        if_t = try_match_if(line)
 
         if variable != None:
             ret.append(variable)
@@ -95,6 +116,10 @@ def lex(
             up_to = line_idx
             while file[up_to] != f"end fn {function.name}": up_to += 1
             function.statements = lex("\n".join(file[line_idx:up_to:]))
+        elif if_t != None:
+            up_to = line_idx
+            while file[up_to] != f"end if": up_to += 1
+            if_t.statements = lex("\n".join(file[line_idx:up_to:]))
         else:
             ret.append(None)
         ret.append(LineSeperatorToken())
