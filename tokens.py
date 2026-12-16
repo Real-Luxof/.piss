@@ -21,6 +21,12 @@ class Token(Protocol):
 class RecursiveToken(Token, Protocol):
     def nested(self) -> list[Token]:
         ...
+    def set_nested(self, to: list[Token]) -> None:
+        ...
+
+@runtime_checkable
+class UnclosedRecursiveToken(RecursiveToken, Protocol):
+    pass
 
 class LineSeperatorToken(Token):
     def type(self) -> TokenType: return TokenType.LINE_SEPARATOR
@@ -207,6 +213,7 @@ class RigorousFunctionToken(FunctionToken):
 
     def is_lazy(self) -> bool: return False
     def nested(self) -> list[Token]: return self.statements
+    def set_nested(self, to: list[Token]) -> None: self.statements = to
 
 class LazyFunctionToken(FunctionToken):
     """Useful for the lexer. Does not exist beyond the lexing stage."""
@@ -217,6 +224,16 @@ class LazyFunctionToken(FunctionToken):
 
     def is_lazy(self) -> bool: return True
     def nested(self) -> list[Token]: return self.statements # type: ignore
+    def set_nested(self, to: list[Token]) -> None: self.statements: list[Optional[Token]] = to # type: ignore
+
+class UnclosedFunctionToken(FunctionToken, UnclosedRecursiveToken):
+    """Useful for the lexer. Does not exist beyond the lexing stage."""
+    def __init__(self, statements: list[Optional[Token]]):
+        self.statements = statements
+
+    def is_lazy(self) -> bool: return True
+    def nested(self) -> list[Token]: return self.statements # type: ignore
+    def set_nested(self, to: list[Token]) -> None: self.statements = to
 
 class IfType(Enum):
     IF = 5
@@ -238,6 +255,7 @@ class RigorousIfToken(IfToken):
     def is_lazy(self) -> bool: return False
     def type(self) -> TokenType: return self.kind_of_if # type: ignore
     def nested(self) -> list[Token]: return self.statements
+    def set_nested(self, to: list[Token]) -> None: self.statements = to
 
 class LazyIfToken(IfToken):
     """Useful for the lexer. Does not exist beyond the lexing stage."""
@@ -249,6 +267,18 @@ class LazyIfToken(IfToken):
     def is_lazy(self) -> bool: return True
     def type(self) -> TokenType: return self.kind_of_if # type: ignore
     def nested(self) -> list[Token]: return self.statements # type: ignore
+    def set_nested(self, to: list[Token]) -> None: self.statements: list[Optional[Token]] = to # type: ignore
+
+class UnclosedIfToken(IfToken, UnclosedRecursiveToken):
+    """Useful for the lexer. Does not exist beyond the lexing stage."""
+    def __init__(self, statements: list[Optional[Token]], kind_of_if: IfType):
+        self.statements = statements
+        self.kind_of_if = kind_of_if
+
+    def is_lazy(self) -> bool: return True
+    def type(self) -> TokenType: return self.kind_of_if # type: ignore
+    def nested(self) -> list[Token]: return self.statements # type: ignore
+    def set_nested(self, to: list[Token]) -> None: self.statements = to
 
 class LabelToken(Token):
     def __init__(self, name: str):

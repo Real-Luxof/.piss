@@ -2,7 +2,7 @@
 
 from string import punctuation
 from typing import Optional
-from tokens import EquationToken, FunctionToken, GotoToken, IfType, LabelToken, LazyFunctionToken, LazyIfToken, Token, VariableDeclarationToken, LineSeperatorToken
+from tokens import EquationToken, FunctionToken, GotoToken, IfType, LabelToken, LazyFunctionToken, LazyIfToken, RecursiveToken, Token, UnclosedFunctionToken, UnclosedIfToken, VariableDeclarationToken, LineSeperatorToken
 from lib import isint
 import re
 
@@ -105,18 +105,27 @@ def lex(
     file_str: str
 ) -> list[Optional[Token]]:
     """Returns a list of tokens | None, where None = lexing failed."""
-    ret = []
+    buffer: list[tuple[Optional[RecursiveToken], list[Optional[Token]], int]] = [
+        (None, [], 0)
+    ]
     file = trim_lines_and_remove_comments(file_str.split("\n"))
     lines = len(file)
     line_idx = -1
 
+    # this is more like a parser bruh
     while line_idx < lines:
         line_idx += 1
         line = file[line_idx]
 
         if line == "":
-            ret.append(LineSeperatorToken())
+            buffer[-1][1].append(LineSeperatorToken())
             continue
+        elif line == "end":
+            if len(buffer) == 1:
+                buffer[-1][1].append(None)
+                continue
+            buffer[-1][0].set_nested(buffer[-1][1]) # type: ignore # i'm so evil
+            buffer[-2][1].append(buffer.pop()[0])
 
         variable = try_match_variable_declare(line)
         function = try_match_function(line)
@@ -125,33 +134,28 @@ def lex(
         goto = try_match_goto(line)
 
         if variable != None:
-            ret.append(variable)
+            buffer[-1][1].append(variable)
         elif function != None:
-            if f"end fn {function.name}" not in file[line_idx::]:
-                ret.append(None)
-
-            up_to = line_idx
-            while file[up_to] != f"end fn {function.name}": up_to += 1
-            line_idx = up_to + 1
-
-            function.statements = lex("\n".join(file[line_idx:up_to:]))
-            ret.append(function)
+            buffer.append((function, [], line_idx))
         elif if_t != None:
-            if "end if" not in file[line_idx::]:
-                ret.append(None)
-
-            up_to = line_idx
-            while file[up_to] != f"end if": up_to += 1
-            line_idx = up_to + 1
-
-            if_t.statements = lex("\n".join(file[line_idx:up_to:]))
-            ret.append(if_t)
+            buffer.append((if_t, [], line_idx))
         elif label != None:
-            ret.append(label)
+            buffer[-1][1].append(label)
         elif goto != None:
-            ret.append(goto)
+            buffer[-1][1].append(goto)
         else:
-            ret.append(None)
-        ret.append(LineSeperatorToken())
+            buffer[-1][1].append(None)
+        buffer[-1][1].append(LineSeperatorToken())
 
-    return ret
+    idx = len(buffer)
+    while idx > 0:
+        idx -= 1
+        layer = buffer[idx]
+        lower_layer = buffer[idx - 1]
+        # what's the point of the typechecker if i do this
+        if isinstance(layer[0], LazyIfToken):
+            lower_layer[1].append(UnclosedIfToken(layer[0].statements, layer[0].kind_of_if)) # type: ignore
+        else:
+            lower_layer[1].append(UnclosedFunctionToken(layer[0].statements)) # type: ignore
+
+    return buffer[0][1]

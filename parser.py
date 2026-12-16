@@ -1,6 +1,6 @@
 from typing import Optional
 from lib import Result
-from tokens import EquationToken, GotoToken, IfType, LazyFunctionToken, LazyIfToken, Token, TokenType, RigorousFunctionToken, RigorousIfToken, RecursiveToken, VariableDeclarationToken
+from tokens import EquationToken, GotoToken, IfType, LazyFunctionToken, LazyIfToken, Token, TokenType, RigorousFunctionToken, RigorousIfToken, RecursiveToken, UnclosedRecursiveToken, VariableDeclarationToken
 from lexer import lex
 
 
@@ -19,17 +19,35 @@ def get_all_nones(
             nones += get_all_nones(lexed_token.nested()) # type: ignore
 
     return nones
-    
+
+
+def get_all_uncloseds(
+    lexed_tokens: list[Optional[Token]]
+) -> list[int]:
+    uncloseds = []
+    line = 0
+    for lexed_token in lexed_tokens:
+        if isinstance(lexed_token, UnclosedRecursiveToken):
+            uncloseds.append(line)
+
+        if lexed_token == None: continue
+        elif lexed_token.type() == TokenType.LINE_SEPARATOR:
+            line += 1
+        elif isinstance(lexed_token, RecursiveToken):
+            uncloseds += get_all_uncloseds(lexed_token.nested()) # type: ignore
+
+    return uncloseds
 
 
 def quickly_verify_these_tokens_normal(
     lexed_tokens: list[Optional[Token]]
 ) -> Result[list[Token]]:
     nones = get_all_nones(lexed_tokens)
-    if len(nones) == 0:
+    uncloseds = get_all_uncloseds(lexed_tokens)
+    if len(nones) == 0 and len(uncloseds) == 0:
         return Result.ok(lexed_tokens)
 
-    return Result.err("\n".join([f"Nonsensical line (could not tokenize): {l}" for l in nones]))
+    return Result.err("\n".join([f"Nonsensical line (could not tokenize): {l}" for l in nones] + [f"Unclosed nested statement at line (no corresponding \"end\" for this \"then\") {l}" for l in uncloseds]))
 
 
 def all_labels(
@@ -96,7 +114,7 @@ def parse(
                 func_token: LazyFunctionToken = token # type: ignore
                 parsed_statements = parse(func_token.statements, variables, functions)
                 if parsed_statements.is_err(): return Result.err(parsed_statements.msg())
-                
+
                 parsed_tokens.append(RigorousFunctionToken(
                     func_token.name,
                     func_token.args,
