@@ -8,7 +8,7 @@ OPS = {
     #"ovr": 5,
     #"stp": 6,
     "cmp": 7,
-    "jmt": 8,
+    #"jmt": 8,
     "jmp": 9,
     "div": 10,
     "mod": 11,
@@ -106,7 +106,7 @@ def remove_comments_and_trim_lines(lines: list[str]) -> list[str]:
     return lines
 
 
-def validate_and_preprocess_all_labels(lines: list[str]) -> Result[list[str]]:
+def validate_and_preprocess_all_labels_and_jmps(lines: list[str]) -> Result[list[str]]:
     labels = {}
     new_lines = lines.copy()
 
@@ -119,27 +119,28 @@ def validate_and_preprocess_all_labels(lines: list[str]) -> Result[list[str]]:
             labels[line] = line_idx + 1
             new_lines[line_idx] = ""
 
+    errs: list[str] = []
     for line_idx in range(len(lines)):
         line = lines[line_idx]
         sline = line.split(" ")
-        
-        if sline[0].lower() == "jmp" and sline[1].startswith(":"):
-            if sline[1] not in labels.keys():
-                return Result.err(f"Non-existent label \"{sline[1]}\" used by jmp instruction on line {line_idx + 1}.")
 
-            new_lines[line_idx] = line.replace(sline[1], str(labels[sline[1]]))
+        if not line.startswith("jmp "):
+            continue
+        elif len(sline) < 2:
+            errs.append(f"Not enough arguments for jmp instruction on line {line_idx + 1}.")
+            continue
 
-    return Result.ok(new_lines)
+        if sline[2].startswith(":"):
+            if sline[2] not in labels.keys():
+                errs.append(f"Non-existent label \"{sline[2]}\" used by jmp instruction on line {line_idx + 1}.")
 
+            new_lines[line_idx] = line.replace(sline[2], str(labels[sline[2]]))
+        if not isint(sline[1]):
+            if sline[1] not in JUMP_TYPES.keys():
+                errs.append(f"\"{line.removeprefix("jmt ")}\" is an invalid jump type for jmp on line {line_idx + 1}.")
+            sline[1] = JUMP_TYPES[sline[1]]
 
-def validate_and_preprocess_jmt(line: str) -> Result[str]:
-    sline = line.split(" ")
-
-    if not line.startswith("jmt "): return Result.ok(line)
-    elif isint(line.removeprefix("jmt ")): return Result.ok(line)
-    elif sline[1] not in JUMP_TYPES.keys(): return Result.err(f"\"{line.removeprefix("jmt ")}\" is an invalid argument for op jmt.")
-
-    return Result.ok("jmt " + JUMP_TYPES[line.removeprefix("jmt ")])
+    return Result.ok(new_lines) if len(errs) == 0 else Result.err("\n".join(errs))
 
 
 def check_and_preprocess_nums_and_regs(line: str) -> Result[str]:
@@ -210,7 +211,7 @@ def ass(file: str) -> Result[str]:
     lines = remove_comments_and_trim_lines(file.lower().splitlines())
     hex_lines = []
 
-    maybe_labels_processed = validate_and_preprocess_all_labels(lines)
+    maybe_labels_processed = validate_and_preprocess_all_labels_and_jmps(lines)
     if maybe_labels_processed.is_ok(): lines = maybe_labels_processed.val()
     else: return Result.err(maybe_labels_processed.msg())
 
@@ -224,10 +225,6 @@ def ass(file: str) -> Result[str]:
         maybe_nums_and_regs_processed = check_and_preprocess_nums_and_regs(line)
         if maybe_nums_and_regs_processed.is_ok(): line = maybe_nums_and_regs_processed.val()
         else: return Result.err(f"Error at line {line_idx + 1}: {maybe_nums_and_regs_processed.msg()}")
-        
-        maybe_jmt = validate_and_preprocess_jmt(line)
-        if maybe_jmt.is_ok(): line = maybe_jmt.val()
-        else: return Result.err(f"Error at line {line_idx + 1}: {maybe_jmt.msg()}")
 
         maybe_binary = to_binary(line)
         if maybe_binary.is_ok(): line = maybe_binary.val()
