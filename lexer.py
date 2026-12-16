@@ -28,6 +28,14 @@ def trim_lines_and_remove_comments(
     return new_lines
 
 
+def turn_all_chars_to_nums(file_str: str) -> str:
+    match = re.match("'.'", file_str)
+    while match != None:
+        file_str = file_str.replace(match.group(), str(int.from_bytes(match.group()[1].encode('utf-16-le'))))
+        match = re.match("'.'", file_str)
+    return file_str
+
+
 def try_match_variable_declare(
     line: str
 ) -> Optional[VariableDeclarationToken]:
@@ -108,12 +116,12 @@ def lex(
     buffer: list[tuple[Optional[RecursiveToken], list[Optional[Token]], int]] = [
         (None, [], 0)
     ]
-    file = trim_lines_and_remove_comments(file_str.split("\n"))
+    file = trim_lines_and_remove_comments(turn_all_chars_to_nums(file_str).split("\n"))
     lines = len(file)
     line_idx = -1
 
     # this is more like a parser bruh
-    while line_idx < lines:
+    while line_idx < lines - 1:
         line_idx += 1
         line = file[line_idx]
 
@@ -155,7 +163,7 @@ def lex(
         # what's the point of the typechecker if i do this
         if isinstance(layer[0], LazyIfToken):
             lower_layer[1].append(UnclosedIfToken(layer[0].statements, layer[0].kind_of_if)) # type: ignore
-        else:
+        elif isinstance(layer[0], LazyFunctionToken):
             lower_layer[1].append(UnclosedFunctionToken(layer[0].statements)) # type: ignore
 
     return buffer[0][1]

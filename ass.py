@@ -104,7 +104,7 @@ def remove_comments_and_trim_lines(lines: list[str]) -> list[str]:
 
         new_lines[line_idx] = line
 
-    return lines
+    return new_lines
 
 
 def validate_and_preprocess_all_labels_and_jmps(lines: list[str]) -> Result[list[str]]:

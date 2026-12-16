@@ -1,4 +1,11 @@
-jmt always
-:HERE
-kbpl
-jmp :HERE
+; a = 2
+mov 2 OUTPUT
+rami $OUTPUT 2
+; b = 3
+mov 3 OUTPUT
+rami $OUTPUT 1
+; c = a b +
+ramo OUTPUT 2
+ramo FREE1 1
++ $OUTPUT $FREE1
+rami $OUTPUT 3

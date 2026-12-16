@@ -65,7 +65,7 @@ def all_labels(
 def parse(
     lexed_tokens: list[Optional[Token]],
     variables_so_far: set[str] = set(),
-    functions_so_far: set[str] = set(),
+    functions_so_far: dict[str, RigorousFunctionToken] = {},
     mutate_args: bool = False
 ) -> Result[list[Token]]:
     maybe_tokens = quickly_verify_these_tokens_normal(lexed_tokens)
@@ -75,12 +75,14 @@ def parse(
 
     parsed_tokens = []
 
+    variables: set[str]
+    functions: dict[str, RigorousFunctionToken]
     if mutate_args:
-        variables: set[str] = variables_so_far
-        functions: set[str] = functions_so_far
+        variables = variables_so_far
+        functions = functions_so_far
     else:
-        variables: set[str] = variables_so_far.copy()
-        functions: set[str] = functions_so_far.copy()
+        variables = variables_so_far.copy()
+        functions = functions_so_far.copy()
     line = 0
     if_chain = False
     for token in tokens:
@@ -96,7 +98,7 @@ def parse(
                 if maybe.is_err(): return Result.err(maybe.msg())
                 equation = maybe.val()
 
-                valid_res = equation.validate(variables, functions)
+                valid_res = equation.validate(variables, functions.keys())
                 if len(valid_res[0]) > 0 or len(valid_res[1]) > 0:
                     return Result.err(f"Error on line {line}: this equation makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(valid_res[0])}\nMissing functions: {", ".join(valid_res[1])}")
 
@@ -114,12 +116,12 @@ def parse(
                 func_token: LazyFunctionToken = token # type: ignore
                 parsed_statements = parse(func_token.statements, variables, functions)
                 if parsed_statements.is_err(): return Result.err(parsed_statements.msg())
-
-                parsed_tokens.append(RigorousFunctionToken(
+                
+                functions[func_token.name] = RigorousFunctionToken(
                     func_token.name,
                     func_token.args,
                     parsed_statements.val()
-                ))
+                )
             case TokenType.IF, TokenType.ELIF, TokenType.ELSE:
                 if_token: LazyIfToken = token # type: ignore
                 kind = if_token.kind_of_if
@@ -130,7 +132,7 @@ def parse(
                 if maybe.is_err(): return Result.err(maybe.msg())
                 equation = maybe.val()
 
-                valid_res = equation.validate(variables, functions)
+                valid_res = equation.validate(variables, functions.keys())
                 if len(valid_res[0]) > 0 or len(valid_res[1]) > 0:
                     return Result.err(f"Error on line {line}: this equation makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(valid_res[0])}\nMissing functions: {", ".join(valid_res[1])}")
 

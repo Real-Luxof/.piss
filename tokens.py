@@ -32,8 +32,8 @@ class LineSeperatorToken(Token):
     def type(self) -> TokenType: return TokenType.LINE_SEPARATOR
 
 class VariableDeclarationToken(Token):
-    RELAXED_REGEX = r"(?<name>\S+)\s*(?<assigner>\S+)\s*(?<value>.*)"
-    STRICT_REGEX = r"(?<name>\D[a-zA-Z1-9]*)\s*(?<assigner>(\+|-|\*|\/|\%|\*\*)?=)\s*(?<value>.+)"
+    RELAXED_REGEX = r"(?P<name>\S+)\s*(?P<assigner>\S+)\s*(?P<value>.*)"
+    STRICT_REGEX = r"(?P<name>\D[a-zA-Z1-9]*)\s*(?P<assigner>(\+|-|\*|\/|\%|\*\*)?=)\s*(?P<value>.+)"
 
     def __init__(
         self,
@@ -161,7 +161,8 @@ class EquationToken(Token):
                     out_queue.append(op_stack.pop())
 
             else:
-                return Result.err(f"Unknown symbol in equation: {token}")
+                # assume it's some kind of variable?
+                out_queue.append(token)
 
         while len(op_stack) > 0:
             out_queue.append(op_stack.pop())
@@ -192,14 +193,14 @@ class EquationToken(Token):
         missing_funs = set()
         for term in self.equation:
             if term in self.OPS or isint(term): continue
-            elif term.endswith("("): missing_funs.add(term[:-1:])
-            else: missing_vars.add(term)
+            elif term.endswith("(") and term[:-1:] not in functions: missing_funs.add(term[:-1:])
+            elif term not in variables: missing_vars.add(term)
 
         return (missing_vars, missing_funs)
 
 class FunctionToken(RecursiveToken, Protocol):
-    REGEX: str = r"fn (?<name>[^\(]+)\((?<args>([^,\)\s]+(,\s*)?)*)\) then"
-    ARGUMENTS_REGEX: str = r"(?<name>[^,\)\s]+)(,\s*)?"
+    REGEX: str = r"fn (?P<name>[^\(]+)\((?P<args>([^,\)\s]+(,\s*)?)*)\) then"
+    ARGUMENTS_REGEX: str = r"(?P<name>[^,\)\s]+)(,\s*)?"
 
     def type(self) -> TokenType: return TokenType.FUNCTION
     def is_lazy(self) -> bool:
@@ -241,7 +242,7 @@ class IfType(Enum):
     ELSE = 7
 
 class IfToken(RecursiveToken, Protocol):
-    REGEX: str = r"if \((?<equation>[^\)]+)\) then"
+    REGEX: str = r"if \((?P<equation>[^\)]+)\) then"
 
     def is_lazy(self) -> bool:
         ...
