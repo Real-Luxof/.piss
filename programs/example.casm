@@ -1,11 +1,15 @@
 ; a = 2
 mov 2 OUTPUT
-rami $OUTPUT 2
+rami $OUTPUT 1
 ; b = 3
 mov 3 OUTPUT
-rami $OUTPUT 1
+rami $OUTPUT 2
 ; c = a b +
-ramo OUTPUT 2
-ramo FREE1 1
+ramo OUTPUT 1
+ramo FREE1 2
 + $OUTPUT $FREE1
+rami $OUTPUT 3
+; c += 1
+ramo OUTPUT 3
++ $OUTPUT 1
 rami $OUTPUT 3

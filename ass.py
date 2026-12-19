@@ -7,7 +7,7 @@ OPS = {
     "mov": 4,
     #"ovr": 5,
     #"stp": 6,
-    "cmp": 7,
+    #"cmp": 7,
     #"jmt": 8,
     "jmp": 9,
     "div": 10,
@@ -23,6 +23,12 @@ OPS = {
     "kbpl": 20,
     "time": 21,
     "line": 22,
+    "equ": 23,
+    "neq": 24,
+    "gth": 25,
+    "gte": 26,
+    "lth": 27,
+    "lte": 28,
     "+": 1,
     "-": 2,
     "*": 3,
@@ -32,24 +38,18 @@ OPS = {
     "&": 12,
     "|": 13,
     "^": 14,
-    "~": 15
-}
-JUMP_TYPES = {
-    "eq": "1",
-    "lt": "2",
-    "gt": "3",
-    "le": "4",
-    "ge": "5",
-    "always": "6",
-    "neq": "7",
-    "==": "1",
-    "<=": "2",
-    ">=": "3",
-    "less": "4",
-    "<": "4",
-    "greater": "5",
-    ">": "5",
-    "!=": "7"
+    "~": 15,
+    "==": 23,
+    "!=": 24,
+    ">": 25,
+    ">=": 26,
+    "<": 27,
+    "<=": 28,
+    "eq": 23,
+    "gt": 25,
+    "ge": 26,
+    "lt": 27,
+    "le": 28,
 }
 REGS = {
     "output": "1",
@@ -62,7 +62,6 @@ REGS = {
     "free6": "8",
     "free7": "9",
     "free8": "10",
-    "logic": "11",
     "reg1": "1",
     "reg2": "2",
     "reg3": "3",
@@ -72,12 +71,7 @@ REGS = {
     "reg7": "7",
     "reg8": "8",
     "reg9": "9",
-    "reg10": "10",
-    "reg11": "11",
-    # these aren't registers but you couldn't pay me to care
-    # (you probably could but i'm not getting paid)
-    "param1": "1",
-    "param2": "2"
+    "reg10": "10"
 }
 
 
@@ -136,10 +130,6 @@ def validate_and_preprocess_all_labels_and_jmps(lines: list[str]) -> Result[list
                 errs.append(f"Non-existent label \"{sline[2]}\" used by jmp instruction on line {line_idx + 1}.")
 
             new_lines[line_idx] = line.replace(sline[2], str(labels[sline[2]]))
-        if not isint(sline[1]):
-            if sline[1] not in JUMP_TYPES.keys():
-                errs.append(f"\"{line.removeprefix("jmt ")}\" is an invalid jump type for jmp on line {line_idx + 1}.")
-            sline[1] = JUMP_TYPES[sline[1]]
 
     return Result.ok(new_lines) if len(errs) == 0 else Result.err("\n".join(errs))
 
