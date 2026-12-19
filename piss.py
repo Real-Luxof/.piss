@@ -28,6 +28,8 @@ def equation_to_asm(
     asm = []
 
     operands = []
+    base_bools = ("1", "0")
+    booleans = ["1", "0"]
     # we NOT using OVERFLOW
     regs = ["$OUTPUT", "$FREE1", "$FREE2", "$FREE3", "$FREE4", "$FREE5", "$FREE6", "$FREE7", "$FREE8"]
     taken = {"$OUTPUT": False, "$FREE1": False, "$FREE2": False, "$FREE3": False, "$FREE4": False, "$FREE5": False, "$FREE6": False, "$FREE7": False, "$FREE8": False}
@@ -46,6 +48,11 @@ def equation_to_asm(
 
         elif token in EquationToken.OPS:
             right = operands.pop()
+            left = "" # to check if we just AND-ed booleans later
+            left_right = set((right, operands[-1]))
+            if token in ("&&", "||") and left_right.issubset(booleans):
+                token = "&" if token == "&&" else "|"
+
             if token in ("+", "-", "*", "/", "%", "==", "!=", "&", "|", "^", "<", ">", "<=", ">="):
                 left = operands.pop()
                 asm.append(f"{token} {left} {right}")
@@ -62,6 +69,12 @@ def equation_to_asm(
                 operands.append(reg)
                 if reg == "OUTPUT": break
                 asm.append(f"mov $OUTPUT {reg[1::]}")
+
+                if token in ("==", "!=", "<", ">", "<=", ">="):
+                    booleans.append(reg)
+                elif token in ("&", "|") and left_right.issubset(booleans):
+                    booleans.append(reg)
+                if right in booleans and right not in base_bools: booleans.remove(right)
 
     return asm
 
