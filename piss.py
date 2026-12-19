@@ -29,36 +29,39 @@ def equation_to_asm(
 
     operands = []
     # we NOT using OVERFLOW
-    regs = ["OUTPUT", "FREE1", "FREE2", "FREE3", "FREE4", "FREE5", "FREE6", "FREE7", "FREE8"]
-    taken = {"OUTPUT": False, "FREE1": False, "FREE2": False, "FREE3": False, "FREE4": False, "FREE5": False, "FREE6": False, "FREE7": False, "FREE8": False}
+    regs = ["$OUTPUT", "$FREE1", "$FREE2", "$FREE3", "$FREE4", "$FREE5", "$FREE6", "$FREE7", "$FREE8"]
+    taken = {"$OUTPUT": False, "$FREE1": False, "$FREE2": False, "$FREE3": False, "$FREE4": False, "$FREE5": False, "$FREE6": False, "$FREE7": False, "$FREE8": False}
 
     for token in equation:
         if isint(token):
             operands.append(token)
+
         elif token in variables:
             for reg in regs:
                 if not taken[reg]:
                     taken[reg] = True
-                    operands.append(f"${reg}")
-                    asm.append(f"ramo {reg} {variables.index(token) + 1}")
+                    operands.append(reg)
+                    asm.append(f"ramo {reg[1::]} {variables.index(token) + 1}")
                     break
+
         elif token in EquationToken.OPS:
             right = operands.pop()
-            if token in ("+", "-", "*", "/", "%"):
+            if token in ("+", "-", "*", "/", "%", "==", "!=", "&", "|", "^", "<", ">", "<=", ">="):
                 left = operands.pop()
                 asm.append(f"{token} {left} {right}")
-                if left.startswith("$"):
-                    taken[left[1::]] = False
-                if right.startswith("$"):
-                    taken[right[1::]] = False
-                
-                for reg in regs:
-                    if not taken[reg]:
-                        taken[reg] = True
-                        operands.append(f"${reg}")
-                        if reg != "OUTPUT":
-                            asm.append(f"mov $OUTPUT {reg}")
-                        break
+                taken[left] = not left.startswith("$")
+                taken[right] = not right.startswith("$")
+
+            elif token in ("~"):
+                asm.append(f"{token} {right}")
+                taken[right] = not right.startswith("$")
+
+            for reg in regs:
+                if taken[reg]: continue
+                taken[reg] = True
+                operands.append(reg)
+                if reg == "OUTPUT": break
+                asm.append(f"mov $OUTPUT {reg[1::]}")
 
     return asm
 
