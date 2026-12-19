@@ -280,15 +280,3 @@ class UnclosedIfToken(IfToken, UnclosedRecursiveToken):
     def type(self) -> TokenType: return self.kind_of_if # type: ignore
     def nested(self) -> list[Token]: return self.statements # type: ignore
     def set_nested(self, to: list[Token]) -> None: self.statements = to
-
-class LabelToken(Token):
-    def __init__(self, name: str):
-        self.name = name
-
-    def type(self) -> TokenType: return TokenType.LABEL
-
-class GotoToken(Token):
-    def __init__(self, to: str):
-        self.to = to
-
-    def type(self) -> TokenType: return TokenType.GOTO

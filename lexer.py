@@ -2,7 +2,7 @@
 
 from string import punctuation
 from typing import Optional
-from tokens import EquationToken, FunctionToken, GotoToken, IfType, LabelToken, LazyFunctionToken, LazyIfToken, RecursiveToken, Token, UnclosedFunctionToken, UnclosedIfToken, VariableDeclarationToken, LineSeperatorToken
+from tokens import EquationToken, FunctionToken, IfType, LazyFunctionToken, LazyIfToken, RecursiveToken, Token, UnclosedFunctionToken, UnclosedIfToken, VariableDeclarationToken, LineSeperatorToken
 from lib import isint
 import re
 
@@ -97,18 +97,6 @@ def try_match_if(
     )
 
 
-def try_match_label(
-    line_str: str
-) -> Optional[LabelToken]:
-    return LabelToken(line_str[5::]) if line_str.startswith("LABEL ") else None
-
-
-def try_match_goto(
-    line_str: str
-) -> Optional[GotoToken]:
-    return GotoToken(line_str[4::]) if line_str.startswith("GOTO ") else None
-
-
 def lex(
     file_str: str
 ) -> list[Optional[Token]]:
@@ -138,8 +126,6 @@ def lex(
         variable = try_match_variable_declare(line)
         function = try_match_function(line)
         if_t = try_match_if(line)
-        label = try_match_label(line)
-        goto = try_match_goto(line)
 
         if variable != None:
             buffer[-1][1].append(variable)
@@ -147,10 +133,6 @@ def lex(
             buffer.append((function, [], line_idx))
         elif if_t != None:
             buffer.append((if_t, [], line_idx))
-        elif label != None:
-            buffer[-1][1].append(label)
-        elif goto != None:
-            buffer[-1][1].append(goto)
         else:
             buffer[-1][1].append(None)
         buffer[-1][1].append(LineSeperatorToken())
