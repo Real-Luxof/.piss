@@ -70,11 +70,9 @@ def equation_to_asm(
                 if reg == "OUTPUT": break
                 asm.append(f"mov $OUTPUT {reg[1::]}")
 
-                if token in ("==", "!=", "<", ">", "<=", ">="):
-                    booleans.append(reg)
-                elif token in ("&", "|") and left_right.issubset(booleans):
-                    booleans.append(reg)
-                if right in booleans and right not in base_bools: booleans.remove(right)
+                newly_booled = reg if token in ("==", "!=", "<", ">", "<=", ">=") or (token in ("&", "|") and left_right.issubset(booleans)) else ""
+                booleans.remove(right)
+                if newly_booled != "": booleans.append(reg)
 
     return asm
 
