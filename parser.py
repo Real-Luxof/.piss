@@ -5,36 +5,36 @@ from lexer import lex
 
 
 def get_all_nones(
-    lexed_tokens: list[Optional[Token]]
+    lexed_tokens: list[Optional[Token]],
+    line: list[int] = [1]
 ) -> list[int]:
-    nones = []
-    line = 0
+    nones: list[int] = []
     for lexed_token in lexed_tokens:
         if lexed_token == None:
-            nones.append(line)
+            nones.append(line[0])
             continue
         if lexed_token.type() == TokenType.LINE_SEPARATOR:
-            line += 1
+            line[0] += 1
         elif isinstance(lexed_token, RecursiveToken):
-            nones += get_all_nones(lexed_token.nested()) # type: ignore
+            nones += get_all_nones(lexed_token.nested(), line) # type: ignore
 
     return nones
 
 
 def get_all_uncloseds(
-    lexed_tokens: list[Optional[Token]]
+    lexed_tokens: list[Optional[Token]],
+    line: list[int] = [1]
 ) -> list[int]:
-    uncloseds = []
-    line = 0
+    uncloseds: list[int] = []
     for lexed_token in lexed_tokens:
         if isinstance(lexed_token, UnclosedRecursiveToken):
-            uncloseds.append(line)
+            uncloseds.append(line[0])
 
         if lexed_token == None: continue
         elif lexed_token.type() == TokenType.LINE_SEPARATOR:
-            line += 1
+            line[0] += 1
         elif isinstance(lexed_token, RecursiveToken):
-            uncloseds += get_all_uncloseds(lexed_token.nested()) # type: ignore
+            uncloseds += get_all_uncloseds(lexed_token.nested(), line) # type: ignore
 
     return uncloseds
 
