@@ -1,6 +1,6 @@
 from typing import Optional
 from lib import Result
-from tokens import EquationToken, GotoToken, IfType, LazyFunctionToken, LazyIfToken, Token, TokenType, RigorousFunctionToken, RigorousIfToken, RecursiveToken, UnclosedRecursiveToken, VariableDeclarationToken
+from tokens import EquationToken, IfType, LazyFunctionToken, LazyIfToken, Token, TokenType, RigorousFunctionToken, RigorousIfToken, RecursiveToken, UnclosedRecursiveToken, VariableDeclarationToken
 from lexer import lex
 
 
@@ -144,13 +144,6 @@ def parse(
                     parsed_statements,
                     if_token.kind_of_if
                 ))
-            case TokenType.GOTO:
-                goto_token: GotoToken = token # type: ignore
-                if goto_token.to not in labels:
-                    return Result.err(f"Error on line {line}: this GOTO points to a label that does not exist.")
-                parsed_tokens.append(token)
-            case _:
-                parsed_tokens.append(token)
 
         if token.type() == TokenType.IF:
             if_chain = True
