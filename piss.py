@@ -1,4 +1,5 @@
 from sys import argv
+from typing import Optional
 from lexer import lex
 from lib import Result, isint
 from parser import parse
@@ -19,6 +20,18 @@ ramo OUTPUT $LOGICAL
 jmp ALWAYS $OUTPUT"""
 
 
+def pick_a_free_reg(
+    regs: list[str],
+    taken: dict[str, bool]
+) -> str:
+    """Does, indeed, mutate the inputs."""
+    for reg in regs:
+        if taken[reg]: continue
+        taken[reg] = True
+        return reg
+    raise MemoryError("Uhm no more free regs yahoo")
+
+
 def equation_to_asm(
     equation: list[str],
     variables: list[str],
@@ -31,6 +44,8 @@ def equation_to_asm(
     base_bools = ("1", "0")
     booleans = ["1", "0"]
     # we NOT using OVERFLOW
+    
+    # i have the list for order
     regs = ["$OUTPUT", "$FREE1", "$FREE2", "$FREE3", "$FREE4", "$FREE5", "$FREE6", "$FREE7", "$FREE8"]
     taken = {"$OUTPUT": False, "$FREE1": False, "$FREE2": False, "$FREE3": False, "$FREE4": False, "$FREE5": False, "$FREE6": False, "$FREE7": False, "$FREE8": False}
 
@@ -55,24 +70,85 @@ def equation_to_asm(
 
             if token in ("+", "-", "*", "/", "%", "==", "!=", "&", "|", "^", "<", ">", "<=", ">="):
                 left = operands.pop()
-                asm.append(f"{token} {left} {right}")
-                taken[left] = not left.startswith("$")
-                taken[right] = not right.startswith("$")
+                if isint(left) and isint(right):
+                    lefti = int(left)
+                    righti = int(right)
+                    new = 0
+                    match token:
+                        case "+": new = lefti + righti
+                        case "-": new = lefti - righti
+                        case "*": new = lefti * righti
+                        case "/": new = lefti / righti
+                        case "%": new = lefti % righti
+                        case "==": new = 1 if lefti == righti else 0
+                        case "!=": new = 1 if lefti != righti else 0
+                        case "&": new = lefti & righti
+                        case "|": new = lefti | righti
+                        case "^": new = lefti ^ righti
+                        case "<": new = 1 if lefti < righti else 0
+                        case ">": new = 1 if lefti > righti else 0
+                        case "<=": new = 1 if lefti <= righti else 0
+                        case ">=": new = 1 if lefti >= righti else 0
+                    operands.append(str(new))
+                else:
+                    asm.append(f"{token} {left} {right}")
 
-            elif token in ("~"):
+            elif token == "~":
                 asm.append(f"{token} {right}")
-                taken[right] = not right.startswith("$")
 
-            for reg in regs:
-                if taken[reg]: continue
-                taken[reg] = True
-                operands.append(reg)
-                if reg == "OUTPUT": break
-                asm.append(f"mov $OUTPUT {reg[1::]}")
+            elif token in ("&&", "||"):
+                left = operands.pop()
+                if isint(left) and isint(right):
+                    new = 0
+                    leftb = int(left) != 0
+                    rightb = int(right) != 0
+                    if token == "&&": new = 1 if leftb and rightb else 0
+                    else: new = 1 if leftb or rightb else 0
+                    operands.append(str(new))
+                else:
+                    free1 = pick_a_free_reg(regs, taken)
+                    free2 = ""
+                    leftb = ""
+                    rightb = ""
 
-                newly_booled = reg if token in ("==", "!=", "<", ">", "<=", ">=") or (token in ("&", "|") and left_right.issubset(booleans)) else ""
-                booleans.remove(right)
-                if newly_booled != "": booleans.append(reg)
+                    if free1 != "$OUTPUT":
+                        asm.append(f"mov $OUTPUT {free1[1::]}")
+
+                    if left not in base_bools:
+                        leftb = "$OUTPUT"
+                        asm.append(f"!= {left} 0")
+                        if right not in base_bools:
+                            if right == "$OUTPUT":
+                                rightb = free1
+                            else:
+                                free2 = pick_a_free_reg(regs, taken)
+                                leftb = free2
+                                rightb = "$OUTPUT"
+                                asm.append(f"mov $OUTPUT {free2[1::]}")
+                                asm.append(f"!= {left} 0")
+
+                    elif right not in base_bools:
+                        leftb = left
+                        rightb = "$OUTPUT"
+                        asm.append(f"!= {right} 0")
+
+                    else:
+                        leftb = left
+                        rightb = right
+
+                    asm.append(f"{"&" if token == "&&" else "|"} {leftb} {rightb}")
+
+            if right in taken.keys():
+                taken[right] = False
+
+            reg = pick_a_free_reg(regs, taken)
+            operands.append(reg)
+            if reg == "OUTPUT": continue
+            asm.append(f"mov $OUTPUT {reg[1::]}")
+
+            newly_booled = reg if token in ("==", "!=", "<", ">", "<=", ">=") or (token in ("&", "|") and left_right.issubset(booleans)) else ""
+            booleans.remove(right)
+            if newly_booled != "": booleans.append(reg)
 
     return asm
 
