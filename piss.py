@@ -3,7 +3,7 @@ from typing import Optional
 from lexer import lex
 from lib import Result, isint
 from parser import parse
-from tokens import EquationToken, IfType, RigorousFunctionToken, RigorousIfToken, Token, VariableDeclarationToken
+from tokens import EquationToken, IfType, LineSeperatorToken, RigorousFunctionToken, RigorousIfToken, Token, VariableDeclarationToken
 
 # callstack shenanigans
 how2gtfoutofafn = """; Evil
@@ -58,7 +58,7 @@ def equation_to_asm(
         elif token in variables:
             reg = pick_a_free_reg(regs, taken)
             operands.append(reg)
-            asm.append(f"ramo {reg[1::]} {65535 - variables.index(token)}")
+            asm.append(f"ramo {65535 - variables.index(token)} {reg[1::]}")
             regs_to_variables[reg] = token
 
         elif token in EquationToken.OPS:
@@ -112,7 +112,7 @@ def equation_to_asm(
                 # left: (0, 1) | isint(left)
                 # but isint(left) and isint(right) has already been handled
                 # so logically, by this point:
-                # right: "$OUTPUT"
+                # right: "$OUTPUT" | "$REGISTER"
                 # left: (0, 1) | isint(left) | "$REGISTER"
 
                 if left not in base_bools:
@@ -167,7 +167,8 @@ def equation_to_asm(
 
             reg = pick_a_free_reg(regs, taken)
             operands.append(reg)
-            if reg == "OUTPUT": continue
+            if reg == "$OUTPUT": continue
+            print("gah")
             asm.append(f"mov $OUTPUT {reg[1::]}")
 
             newly_booled = reg if token in ("==", "!=", "<", ">", "<=", ">=") or (token in ("&", "|") and left_right.issubset(booleans)) else ""
@@ -187,20 +188,25 @@ def compile_tokens(
     
     current_if_chain_ending_lines = [] # to rewire as i find elifs and elses
 
+    line = 1
     for token in AST:
-        if not isinstance(token, RigorousIfToken) or token.kind_of_if == IfType.IF:
+        if (not isinstance(token, RigorousIfToken) or token.kind_of_if == IfType.IF) and not isinstance(token, LineSeperatorToken):
             current_if_chain_ending_lines = []
 
-        if isinstance(token, VariableDeclarationToken):
+        if isinstance(token, LineSeperatorToken):
+            line += 1
+            continue
+
+        elif isinstance(token, VariableDeclarationToken):
             assembly.append(f"; {token.var} {token.assignment_op} {" ".join(token.equation.equation)}")
             equation = token.equation.equation
             if token.assignment_op != "=":
                 equation = [token.var] + equation + [token.assignment_op[:-1:]]
 
             equation_in_asm = equation_to_asm(equation, variables, functions)
-            if equation_in_asm.is_err(): return Result.err(equation_in_asm.msg())
+            if equation_in_asm.is_err(): return Result.err(f"{line}: {equation_in_asm.msg()}")
             assembly += equation_in_asm.val()
-            assembly.append(f"rami $OUTPUT {variables.index(token.var) + 1}")
+            assembly.append(f"rami $OUTPUT {65535 - variables.index(token.var)}")
 
         elif isinstance(token, RigorousIfToken):
             kind_of_if = ""
@@ -212,24 +218,24 @@ def compile_tokens(
 
             if token.kind_of_if != IfType.ELSE:
                 equation_in_asm = equation_to_asm(token.equation.equation, variables, functions)
-                if equation_in_asm.is_err(): return Result.err(equation_in_asm.msg())
+                if equation_in_asm.is_err(): return Result.err(f"{line}: {equation_in_asm.msg()}")
                 assembly += equation_in_asm.val()
 
                 assembly += [
-                    "~ $OUTPUT"
-                    f"jmp $OUTPUT IF-END-{if_counter}"
+                    "~ $OUTPUT",
+                    f"jmp $OUTPUT :IF-END-{if_counter}"
                 ]
 
             more_assembly = compile_tokens(token.statements, variables, functions, if_counter)
-            if more_assembly.is_err(): return Result.err(more_assembly.msg())
+            if more_assembly.is_err(): return Result.err(f"{line}: {more_assembly.msg()}")
             assembly += more_assembly.val() + [f":IF-END-{if_counter}"]
 
             if token.kind_of_if != IfType.IF:
-                assembly.insert(current_if_chain_ending_lines[-1], f"jmp 1 IF-END-{if_counter}")
+                assembly.insert(current_if_chain_ending_lines[-1], f"jmp 1 :IF-END-{if_counter}")
 
                 for i in range(len(current_if_chain_ending_lines) - 1):
                     line = current_if_chain_ending_lines[i]
-                    assembly[i + line] = f"jmp 1 IF-END-{if_counter}"
+                    assembly[i + line] = f"jmp 1 :IF-END-{if_counter}"
 
             current_if_chain_ending_lines.append(len(assembly) - 1)
             if_counter += 1
