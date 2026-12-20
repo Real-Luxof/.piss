@@ -49,6 +49,7 @@ def equation_to_asm(
     # (i have the list for order of iteration)
     regs = ["$OUTPUT", "$FREE1", "$FREE2", "$FREE3", "$FREE4", "$FREE5", "$FREE6", "$FREE7", "$FREE8"]
     taken = {"$OUTPUT": False, "$FREE1": False, "$FREE2": False, "$FREE3": False, "$FREE4": False, "$FREE5": False, "$FREE6": False, "$FREE7": False, "$FREE8": False}
+    regs_to_variables = {}
 
     for token in equation:
         if isint(token):
@@ -57,7 +58,8 @@ def equation_to_asm(
         elif token in variables:
             reg = pick_a_free_reg(regs, taken)
             operands.append(reg)
-            asm.append(f"ramo {reg[1::]} {variables.index(token) + 1}")
+            asm.append(f"ramo {reg[1::]} {65535 - variables.index(token)}")
+            regs_to_variables[reg] = token
 
         elif token in EquationToken.OPS:
             right = operands.pop()
@@ -111,9 +113,7 @@ def equation_to_asm(
                 # but isint(left) and isint(right) has already been handled
                 # so logically, by this point:
                 # right: "$OUTPUT"
-                # left: (0, 1) | isint(left)
-                leftb = ""
-                rightb = ""
+                # left: (0, 1) | isint(left) | "$REGISTER"
 
                 if left not in base_bools:
                     free = pick_a_free_reg(regs, taken)
@@ -128,7 +128,7 @@ def equation_to_asm(
 
             elif token == "**":
                 # TODO: impl pow in stdlib
-                if not isint(right): return Result.err("'**' (exponentation) operator MUST have a static right-hand-side operand. For dynamic exponents, look into the 'pow' function in the standard library.")
+                if not isint(right): return Result.err("The '**' (exponentation) operator MUST have a static right-hand-side operand. For dynamic exponents, look into the 'pow' function in the standard library.")
 
                 left = operands.pop()
 
@@ -141,11 +141,10 @@ def equation_to_asm(
                     multiplications.insert(0, f"mul $OUTPUT {right}")
                 multiplications.insert(0, f"mul {left} {right}")
                 asm += multiplications
-                    
 
             elif token in ("<<", ">>"):
                 # TODO: impl shiftleft & shiftright in stdlib
-                if not isint(right): return Result.err(f"'{token}' (bitshift) operator MUST have a static right-hand-side operand. For dynamic bitshifting, look into the 'shift{"left" if token == "<<" else "right"}' function in the standard library.")
+                if not isint(right): return Result.err(f"The '{token}' (bitshift) operator MUST have a static right-hand-side operand. For dynamic bitshifting, look into the 'shift{"left" if token == "<<" else "right"}' function in the standard library.")
 
                 left = operands.pop()
                 asm.append(f"{"mul" if token == "<<" else "div"} {left} {2 ** int(right)}")
@@ -153,8 +152,18 @@ def equation_to_asm(
             elif token == "@":
                 asm.append(f"ramo {right} OUTPUT")
 
+            elif token == "#":
+                if right not in regs_to_variables.keys(): return Result.err(f"The '#' (reference) operator MUST receive a variable for input, to give its address in RAM.")
+                operands.append(variables.index(65535 - regs_to_variables[right]))
+
             if right in taken.keys():
                 taken[right] = False
+                if right in regs_to_variables.keys():
+                    del regs_to_variables[right]
+            if left in taken.keys():
+                taken[left] = False
+                if left in regs_to_variables.keys():
+                    del regs_to_variables[left]
 
             reg = pick_a_free_reg(regs, taken)
             operands.append(reg)
