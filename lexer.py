@@ -40,6 +40,7 @@ def try_match_variable_declare(
     line: str
 ) -> Optional[VariableDeclarationToken]:
     tokens = line.split(" ")
+    if len(tokens) < 3: return None
 
     for special_char in punctuation:
         if special_char in tokens[0]:
@@ -97,55 +98,55 @@ def try_match_if(
     )
 
 
-def lex(
-    file_str: str
-) -> list[Optional[Token]]:
-    """Returns a list of tokens | None, where None = lexing failed."""
-    buffer: list[tuple[Optional[RecursiveToken], list[Optional[Token]], int]] = [
-        (None, [], 0)
-    ]
-    file = trim_lines_and_remove_comments(turn_all_chars_to_nums(file_str).split("\n"))
-    lines = len(file)
-    line_idx = -1
+def lex_lines(
+    lines: list[str],
+    at_idx: list[int] = [-1]
+) -> tuple[list[Optional[Token]], bool]:
+    """Returns the tokens, and whether or not this scope was closed properly (with an `end`) for parsing."""
+    tokens: list[Optional[Token]] = []
 
-    # this is more like a parser bruh
-    while line_idx < lines - 1:
-        line_idx += 1
-        line = file[line_idx]
+    while at_idx[0] < len(lines):
+        at_idx[0] += 1
+        line = lines[at_idx[0]]
 
         if line == "":
-            buffer[-1][1].append(LineSeperatorToken())
+            tokens.append(LineSeperatorToken())
             continue
         elif line == "end":
-            if len(buffer) == 1:
-                buffer[-1][1].append(None)
-                continue
-            buffer[-1][0].set_nested(buffer[-1][1]) # type: ignore # i'm so evil
-            buffer[-2][1].append(buffer.pop()[0])
+            return (tokens, True)
 
         variable = try_match_variable_declare(line)
         function = try_match_function(line)
         if_t = try_match_if(line)
 
         if variable != None:
-            buffer[-1][1].append(variable)
+            tokens.append(variable)
         elif function != None:
-            buffer.append((function, [], line_idx))
+            nested_tokens = lex_lines(lines[at_idx[0] + 1::], at_idx)
+            if nested_tokens[1]:
+                function.statements = nested_tokens[0]
+                tokens.append(function)
+            else:
+                tokens.append(UnclosedFunctionToken(nested_tokens[0]))
         elif if_t != None:
-            buffer.append((if_t, [], line_idx))
+            nested_tokens = lex_lines(lines[at_idx[0] + 1::], at_idx)
+            if nested_tokens[1]:
+                if_t.statements = nested_tokens[0]
+                tokens.append(function)
+            else:
+                tokens.append(UnclosedIfToken(nested_tokens[0], if_t.kind_of_if))
         else:
-            buffer[-1][1].append(None)
-        buffer[-1][1].append(LineSeperatorToken())
+            tokens.append(None)
+        tokens.append(LineSeperatorToken())
 
-    idx = len(buffer)
-    while idx > 0:
-        idx -= 1
-        layer = buffer[idx]
-        lower_layer = buffer[idx - 1]
-        # what's the point of the typechecker if i do this
-        if isinstance(layer[0], LazyIfToken):
-            lower_layer[1].append(UnclosedIfToken(layer[0].statements, layer[0].kind_of_if)) # type: ignore
-        elif isinstance(layer[0], LazyFunctionToken):
-            lower_layer[1].append(UnclosedFunctionToken(layer[0].statements)) # type: ignore
+    return (tokens, False)
 
-    return buffer[0][1]
+
+def lex(
+    file_str: str
+) -> list[Optional[Token]]:
+    """Returns a list of tokens | None, where None = lexing failed."""
+
+    return lex_lines(
+        trim_lines_and_remove_comments(turn_all_chars_to_nums(file_str).split("\n"))
+    )[0]

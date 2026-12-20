@@ -6,7 +6,7 @@ from lexer import lex
 
 def get_all_nones(
     lexed_tokens: list[Optional[Token]],
-    line: list[int] = [1]
+    line: list[int] = [1] # this argument is [1] for an AMAZING reason
 ) -> list[int]:
     nones: list[int] = []
     for lexed_token in lexed_tokens:
@@ -23,7 +23,7 @@ def get_all_nones(
 
 def get_all_uncloseds(
     lexed_tokens: list[Optional[Token]],
-    line: list[int] = [1]
+    line: list[int] = [1] # this comment is green for an AMAZING reason
 ) -> list[int]:
     uncloseds: list[int] = []
     for lexed_token in lexed_tokens:
