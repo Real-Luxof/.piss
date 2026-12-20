@@ -92,7 +92,7 @@ def try_match_if(
     elif not line_str.endswith(" then"): return None
 
     return LazyIfToken(
-        EquationToken(line_str.split(" ")[1:-1:]), # also take out when parsing, like vars!
+        EquationToken(" ".join(line_str.split(" ")[1:-1:])[1:-1:].split(" ")), # also take out when parsing, like vars!
         [],
         kind_of_if
     )
@@ -105,7 +105,7 @@ def lex_lines(
     """Returns the tokens, and whether or not this scope was closed properly (with an `end`) for parsing."""
     tokens: list[Optional[Token]] = []
 
-    while at_idx[0] < len(lines):
+    while at_idx[0] < len(lines) - 1:
         at_idx[0] += 1
         line = lines[at_idx[0]]
 
@@ -121,20 +121,23 @@ def lex_lines(
 
         if variable != None:
             tokens.append(variable)
+
         elif function != None:
-            nested_tokens = lex_lines(lines[at_idx[0] + 1::], at_idx)
+            nested_tokens = lex_lines(lines, at_idx)
             if nested_tokens[1]:
                 function.statements = nested_tokens[0]
                 tokens.append(function)
             else:
                 tokens.append(UnclosedFunctionToken(nested_tokens[0]))
+
         elif if_t != None:
-            nested_tokens = lex_lines(lines[at_idx[0] + 1::], at_idx)
+            nested_tokens = lex_lines(lines, at_idx)
             if nested_tokens[1]:
                 if_t.statements = nested_tokens[0]
-                tokens.append(function)
+                tokens.append(if_t)
             else:
                 tokens.append(UnclosedIfToken(nested_tokens[0], if_t.kind_of_if))
+
         else:
             tokens.append(None)
         tokens.append(LineSeperatorToken())
