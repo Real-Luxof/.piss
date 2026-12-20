@@ -122,7 +122,7 @@ def parse(
                     func_token.args,
                     parsed_statements.val()
                 )
-            case TokenType.IF, TokenType.ELIF, TokenType.ELSE:
+            case TokenType.IF | TokenType.ELIF | TokenType.ELSE:
                 if_token: LazyIfToken = token # type: ignore
                 kind = if_token.kind_of_if
                 if kind in (IfType.ELIF, IfType.ELSE) and not if_chain:
@@ -141,13 +141,13 @@ def parse(
                 
                 parsed_tokens.append(RigorousIfToken(
                     equation,
-                    parsed_statements,
+                    parsed_statements.val(),
                     if_token.kind_of_if
                 ))
 
         if token.type() == TokenType.IF:
             if_chain = True
-        elif token.type() not in (TokenType.ELIF, TokenType.ELSE):
+        elif token.type() not in (TokenType.ELIF, TokenType.ELSE, TokenType.LINE_SEPARATOR):
             if_chain = False
 
     return Result.ok(parsed_tokens)
