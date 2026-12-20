@@ -29,6 +29,7 @@ def pick_a_free_reg(
         if taken[reg]: continue
         taken[reg] = True
         return reg
+    # unintended
     raise MemoryError("Uhm no more free regs yahoo")
 
 
@@ -36,16 +37,16 @@ def equation_to_asm(
     equation: list[str],
     variables: list[str],
     functions: dict[str, RigorousFunctionToken]
-) -> list[str]:
-    if len(equation) == 1: return [f"mov {equation[0]} OUTPUT"]
+) -> Result[list[str]]:
+    if len(equation) == 1: return Result.ok([f"mov {equation[0]} OUTPUT"])
     asm = []
 
     operands = []
     base_bools = ("1", "0")
     booleans = ["1", "0"]
+
     # we NOT using OVERFLOW
-    
-    # i have the list for order
+    # (i have the list for order of iteration)
     regs = ["$OUTPUT", "$FREE1", "$FREE2", "$FREE3", "$FREE4", "$FREE5", "$FREE6", "$FREE7", "$FREE8"]
     taken = {"$OUTPUT": False, "$FREE1": False, "$FREE2": False, "$FREE3": False, "$FREE4": False, "$FREE5": False, "$FREE6": False, "$FREE7": False, "$FREE8": False}
 
@@ -60,13 +61,15 @@ def equation_to_asm(
 
         elif token in EquationToken.OPS:
             right = operands.pop()
-            left = "" # to check if we just AND-ed booleans later
+            left = "" # to check if i just AND-ed booleans later
             left_right = set((right, operands[-1]))
             if token in ("&&", "||") and left_right.issubset(booleans):
                 token = "&" if token == "&&" else "|"
             
             if isint(right) and token == "~":
                 operands.append(~int(right))
+                continue
+
             elif isint(operands[-1]) and isint(right):
                 lefti = int(operands.pop())
                 righti = int(right)
@@ -133,6 +136,20 @@ def equation_to_asm(
 
                 asm.append(f"{"&" if token == "&&" else "|"} {leftb} {rightb}")
 
+            elif token == "**":
+                multiplications = []
+                if isint(right):
+                    righti = int(right)
+                    while righti % 1 == 0:
+                        righti /= 2
+                        multiplications.append(f"mul $OUTPUT $OUTPUT")
+                    for i in range(round(righti * 2) - 1):
+                        multiplications.insert(0, f"mul $OUTPUT {right}")
+                    multiplications.insert(0, f"mul {left} {right}")
+                    asm += multiplications
+                else:
+                    return Result.err("'**' (exponentation) operator MUST have a static right-hand-side operand. For dynamic exponents, look into the 'pow' function in the standard library.")
+
             if right in taken.keys():
                 taken[right] = False
 
@@ -145,7 +162,7 @@ def equation_to_asm(
             booleans.remove(right)
             if newly_booled != "": booleans.append(reg)
 
-    return asm
+    return Result.ok(asm)
 
 
 def compile(file: str) -> Result[list[str]]:
@@ -167,7 +184,9 @@ def compile(file: str) -> Result[list[str]]:
             if token.assignment_op != "=":
                 equation = [token.var] + equation + [token.assignment_op[:-1:]]
 
-            assembly += equation_to_asm(equation, variables, functions)
+            equation_in_asm = equation_to_asm(equation, variables, functions)
+            if equation_in_asm.is_err(): return Result.err(equation_in_asm.msg())
+            asm += equation_in_asm.val()
             assembly.append(f"rami $OUTPUT {variables.index(token.var) + 1}")
 
     return Result.ok(assembly)
