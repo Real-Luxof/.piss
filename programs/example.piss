@@ -13,3 +13,7 @@ end
 elif (c == 4) then
     c += 1
 end
+
+while (c < 10) do
+    c += 1
+end

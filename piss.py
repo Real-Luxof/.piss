@@ -248,12 +248,13 @@ def compile_tokens(
             elif inner_asm.is_err(): return Result.err(f"{line}: {inner_asm.msg()}")
 
             assembly += [
+                f"; while ({" ".join(token.equation.equation)}) do ... end",
                 f":WHILE-{while_counter}"
             ] + equation.val() + [
-                "~ $OUTPUT"
+                "~ $OUTPUT",
                 f"jmp $OUTPUT :WHILE-END-{while_counter}"
             ] + inner_asm.val() + [
-                f"jmp 1 :WHILE-{while_counter}"
+                f"jmp 1 :WHILE-{while_counter}",
                 f":WHILE-END-{while_counter}"
             ]
             while_counter += 1

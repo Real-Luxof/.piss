@@ -48,7 +48,7 @@ class VariableDeclarationToken(Token):
     def type(self) -> TokenType: return TokenType.VARIABLE_DECLARATION
 
 class EquationToken(Token):
-    OPS = ["+", "-", "*", "/", "%", "**", "==", "!=", "&", "&&", "|", "||", "^", "<<", ">>", "~", "!", "-", "@", "#"]
+    OPS = ["+", "-", "*", "/", "%", "**", "==", "!=", "<", ">", "<=", ">=", "&", "&&", "|", "||", "^", "<<", ">>", "~", "!", "-", "@", "#"]
     UNARIES = ["~", "!", "-", "@", "#"]
     precedence = {
         "@": 12, # pointer dereference

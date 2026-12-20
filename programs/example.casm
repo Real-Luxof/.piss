@@ -34,3 +34,15 @@ ramo 65534 OUTPUT
 + $OUTPUT 1
 rami $OUTPUT 65534
 :IF-END-1
+; while (c 10 <) do ... end
+:WHILE-0
+ramo 65534 OUTPUT
+< $OUTPUT 10
+~ $OUTPUT
+jmp $OUTPUT :WHILE-END-0
+; c += 1
+ramo 65534 OUTPUT
++ $OUTPUT 1
+rami $OUTPUT 65534
+jmp 1 :WHILE-0
+:WHILE-END-0
