@@ -27,7 +27,7 @@ def get_all_uncloseds(
 ) -> list[int]:
     uncloseds: list[int] = []
     for lexed_token in lexed_tokens:
-        if isinstance(lexed_token, UnclosedRecursiveToken):
+        if isinstance(lexed_token, RecursiveToken) and lexed_token.is_unclosed():
             uncloseds.append(line[0])
 
         if lexed_token == None: continue
