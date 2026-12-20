@@ -3,7 +3,7 @@ from typing import Optional
 from lexer import lex
 from lib import Result, isint
 from parser import parse
-from tokens import EquationToken, RigorousFunctionToken, VariableDeclarationToken
+from tokens import EquationToken, IfType, RigorousFunctionToken, RigorousIfToken, Token, VariableDeclarationToken
 
 # callstack shenanigans
 how2gtfoutofafn = """; Evil
@@ -171,10 +171,71 @@ def equation_to_asm(
             asm.append(f"mov $OUTPUT {reg[1::]}")
 
             newly_booled = reg if token in ("==", "!=", "<", ">", "<=", ">=") or (token in ("&", "|") and left_right.issubset(booleans)) else ""
-            booleans.remove(right)
+            if right in booleans: booleans.remove(right)
             if newly_booled != "": booleans.append(reg)
 
     return Result.ok(asm)
+
+
+def compile_tokens(
+    AST: list[Token],
+    variables: list[str],
+    functions: dict[str, RigorousFunctionToken],
+    if_counter: int = 0
+) -> Result[list[str]]:
+    assembly: list[str] = []
+    
+    current_if_chain_ending_lines = [] # to rewire as i find elifs and elses
+
+    for token in AST:
+        if not isinstance(token, RigorousIfToken) or token.kind_of_if == IfType.IF:
+            current_if_chain_ending_lines = []
+
+        if isinstance(token, VariableDeclarationToken):
+            assembly.append(f"; {token.var} {token.assignment_op} {" ".join(token.equation.equation)}")
+            equation = token.equation.equation
+            if token.assignment_op != "=":
+                equation = [token.var] + equation + [token.assignment_op[:-1:]]
+
+            equation_in_asm = equation_to_asm(equation, variables, functions)
+            if equation_in_asm.is_err(): return Result.err(equation_in_asm.msg())
+            assembly += equation_in_asm.val()
+            assembly.append(f"rami $OUTPUT {variables.index(token.var) + 1}")
+
+        elif isinstance(token, RigorousIfToken):
+            kind_of_if = ""
+            match token.kind_of_if:
+                case IfType.IF: kind_of_if = "if"
+                case IfType.ELIF: kind_of_if = "elif"
+                case IfType.ELSE: kind_of_if = "else"
+            assembly.append(f"; {kind_of_if}{" (" + " ".join(token.equation.equation) + ")" if token.kind_of_if != IfType.ELSE else ""} then ... end")
+
+            if token.kind_of_if != IfType.ELSE:
+                equation_in_asm = equation_to_asm(token.equation.equation, variables, functions)
+                if equation_in_asm.is_err(): return Result.err(equation_in_asm.msg())
+                assembly += equation_in_asm.val()
+
+                assembly += [
+                    "~ $OUTPUT"
+                    f"jmp $OUTPUT IF-END-{if_counter}"
+                ]
+
+            more_assembly = compile_tokens(token.statements, variables, functions, if_counter)
+            if more_assembly.is_err(): return Result.err(more_assembly.msg())
+            assembly += more_assembly.val() + [f":IF-END-{if_counter}"]
+
+            if token.kind_of_if != IfType.IF:
+                assembly.insert(current_if_chain_ending_lines[-1], f"jmp 1 IF-END-{if_counter}")
+
+                for i in range(len(current_if_chain_ending_lines) - 1):
+                    line = current_if_chain_ending_lines[i]
+                    assembly[i + line] = f"jmp 1 IF-END-{if_counter}"
+
+            current_if_chain_ending_lines.append(len(assembly) - 1)
+            if_counter += 1
+
+
+    return Result.ok(assembly)
 
 
 def compile(file: str) -> Result[list[str]]:
@@ -187,21 +248,10 @@ def compile(file: str) -> Result[list[str]]:
 
     variables = list(variable_names)
 
-    assembly: list[str] = []
-    
-    for token in AST:
-        if isinstance(token, VariableDeclarationToken):
-            assembly.append(f"; {token.var} {token.assignment_op} {" ".join(token.equation.equation)}")
-            equation = token.equation.equation
-            if token.assignment_op != "=":
-                equation = [token.var] + equation + [token.assignment_op[:-1:]]
+    compiled = compile_tokens(AST, variables, functions)
+    if compiled.is_err(): return Result.err(compiled.msg())
+    return Result.ok(compiled.val())
 
-            equation_in_asm = equation_to_asm(equation, variables, functions)
-            if equation_in_asm.is_err(): return Result.err(equation_in_asm.msg())
-            asm += equation_in_asm.val()
-            assembly.append(f"rami $OUTPUT {variables.index(token.var) + 1}")
-
-    return Result.ok(assembly)
 
 if __name__ == "__main__":
     if len(argv) != 2:
