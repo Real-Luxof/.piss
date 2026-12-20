@@ -92,6 +92,8 @@ def equation_to_asm(
                     case "&&": new = 1 if bool(lefti) and bool(righti) else 0
                     case "||": new = 1 if bool(lefti) or bool(righti) else 0
                     case "**": new = lefti**righti
+                    case "<<": new = lefti << righti
+                    case ">>": new = lefti >> righti
                 operands.append(str(new))
                 continue
 
@@ -137,18 +139,28 @@ def equation_to_asm(
                 asm.append(f"{"&" if token == "&&" else "|"} {leftb} {rightb}")
 
             elif token == "**":
+                # TODO: impl pow in stdlib
+                if not isint(right): return Result.err("'**' (exponentation) operator MUST have a static right-hand-side operand. For dynamic exponents, look into the 'pow' function in the standard library.")
+
+                left = operands.pop()
+
                 multiplications = []
-                if isint(right):
-                    righti = int(right)
-                    while righti % 1 == 0:
-                        righti /= 2
-                        multiplications.append(f"mul $OUTPUT $OUTPUT")
-                    for i in range(round(righti * 2) - 1):
-                        multiplications.insert(0, f"mul $OUTPUT {right}")
-                    multiplications.insert(0, f"mul {left} {right}")
-                    asm += multiplications
-                else:
-                    return Result.err("'**' (exponentation) operator MUST have a static right-hand-side operand. For dynamic exponents, look into the 'pow' function in the standard library.")
+                righti = int(right)
+                while righti % 1 == 0:
+                    righti /= 2
+                    multiplications.append(f"mul $OUTPUT $OUTPUT")
+                for i in range(round(righti * 2) - 1):
+                    multiplications.insert(0, f"mul $OUTPUT {right}")
+                multiplications.insert(0, f"mul {left} {right}")
+                asm += multiplications
+                    
+
+            elif token in ("<<", ">>"):
+                # TODO: impl shiftleft & shiftright in stdlib
+                if not isint(right): return Result.err(f"'{token}' (bitshift) operator MUST have a static right-hand-side operand. For dynamic bitshifting, look into the 'shift{"left" if token == "<<" else "right"}' function in the standard library.")
+
+                left = operands.pop()
+                asm.append(f"{"mul" if token == "<<" else "div"} {left} {2 ** int(right)}")
 
             if right in taken.keys():
                 taken[right] = False
