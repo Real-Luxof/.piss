@@ -67,76 +67,74 @@ def equation_to_asm(
             left_right = set((right, operands[-1]))
             if token in ("&&", "||") and left_right.issubset(booleans):
                 token = "&" if token == "&&" else "|"
+            
+            if isint(right) and token == "~":
+                operands.append(~int(right))
+            elif isint(operands[-1]) and isint(right):
+                lefti = int(operands.pop())
+                righti = int(right)
+                new = 0
+                match token:
+                    case "+": new = lefti + righti
+                    case "-": new = lefti - righti
+                    case "*": new = lefti * righti
+                    case "/": new = lefti / righti
+                    case "%": new = lefti % righti
+                    case "==": new = 1 if lefti == righti else 0
+                    case "!=": new = 1 if lefti != righti else 0
+                    case "&": new = lefti & righti
+                    case "|": new = lefti | righti
+                    case "^": new = lefti ^ righti
+                    case "<": new = 1 if lefti < righti else 0
+                    case ">": new = 1 if lefti > righti else 0
+                    case "<=": new = 1 if lefti <= righti else 0
+                    case ">=": new = 1 if lefti >= righti else 0
+                    case "&&": new = 1 if bool(lefti) and bool(righti) else 0
+                    case "||": new = 1 if bool(lefti) or bool(righti) else 0
+                    case "**": new = lefti**righti
+                operands.append(str(new))
+                continue
 
             if token in ("+", "-", "*", "/", "%", "==", "!=", "&", "|", "^", "<", ">", "<=", ">="):
                 left = operands.pop()
-                if isint(left) and isint(right):
-                    lefti = int(left)
-                    righti = int(right)
-                    new = 0
-                    match token:
-                        case "+": new = lefti + righti
-                        case "-": new = lefti - righti
-                        case "*": new = lefti * righti
-                        case "/": new = lefti / righti
-                        case "%": new = lefti % righti
-                        case "==": new = 1 if lefti == righti else 0
-                        case "!=": new = 1 if lefti != righti else 0
-                        case "&": new = lefti & righti
-                        case "|": new = lefti | righti
-                        case "^": new = lefti ^ righti
-                        case "<": new = 1 if lefti < righti else 0
-                        case ">": new = 1 if lefti > righti else 0
-                        case "<=": new = 1 if lefti <= righti else 0
-                        case ">=": new = 1 if lefti >= righti else 0
-                    operands.append(str(new))
-                else:
-                    asm.append(f"{token} {left} {right}")
+                asm.append(f"{token} {left} {right}")
 
             elif token == "~":
                 asm.append(f"{token} {right}")
 
             elif token in ("&&", "||"):
                 left = operands.pop()
-                if isint(left) and isint(right):
-                    new = 0
-                    leftb = int(left) != 0
-                    rightb = int(right) != 0
-                    if token == "&&": new = 1 if leftb and rightb else 0
-                    else: new = 1 if leftb or rightb else 0
-                    operands.append(str(new))
+                free1 = pick_a_free_reg(regs, taken)
+                free2 = ""
+                leftb = ""
+                rightb = ""
+
+                if free1 != "$OUTPUT":
+                    asm.append(f"mov $OUTPUT {free1[1::]}")
+
+                if left not in base_bools:
+                    leftb = "$OUTPUT"
+                    asm.append(f"!= {left} 0")
+                    if right not in base_bools:
+                        if right == "$OUTPUT":
+                            rightb = free1
+                        else:
+                            free2 = pick_a_free_reg(regs, taken)
+                            leftb = free2
+                            rightb = "$OUTPUT"
+                            asm.append(f"mov $OUTPUT {free2[1::]}")
+                            asm.append(f"!= {left} 0")
+
+                elif right not in base_bools:
+                    leftb = left
+                    rightb = "$OUTPUT"
+                    asm.append(f"!= {right} 0")
+
                 else:
-                    free1 = pick_a_free_reg(regs, taken)
-                    free2 = ""
-                    leftb = ""
-                    rightb = ""
+                    leftb = left
+                    rightb = right
 
-                    if free1 != "$OUTPUT":
-                        asm.append(f"mov $OUTPUT {free1[1::]}")
-
-                    if left not in base_bools:
-                        leftb = "$OUTPUT"
-                        asm.append(f"!= {left} 0")
-                        if right not in base_bools:
-                            if right == "$OUTPUT":
-                                rightb = free1
-                            else:
-                                free2 = pick_a_free_reg(regs, taken)
-                                leftb = free2
-                                rightb = "$OUTPUT"
-                                asm.append(f"mov $OUTPUT {free2[1::]}")
-                                asm.append(f"!= {left} 0")
-
-                    elif right not in base_bools:
-                        leftb = left
-                        rightb = "$OUTPUT"
-                        asm.append(f"!= {right} 0")
-
-                    else:
-                        leftb = left
-                        rightb = right
-
-                    asm.append(f"{"&" if token == "&&" else "|"} {leftb} {rightb}")
+                asm.append(f"{"&" if token == "&&" else "|"} {leftb} {rightb}")
 
             if right in taken.keys():
                 taken[right] = False
