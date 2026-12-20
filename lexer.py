@@ -2,7 +2,7 @@
 
 from string import punctuation
 from typing import Optional
-from tokens import EquationToken, FunctionToken, IfType, LazyFunctionToken, LazyIfToken, RecursiveToken, Token, UnclosedFunctionToken, UnclosedIfToken, VariableDeclarationToken, LineSeperatorToken
+from tokens import EquationToken, FunctionToken, IfType, LazyFunctionToken, LazyIfToken, LazyWhileToken, RecursiveToken, Token, UnclosedFunctionToken, UnclosedIfToken, UnclosedWhileToken, VariableDeclarationToken, LineSeperatorToken
 from lib import isint
 import re
 
@@ -98,6 +98,16 @@ def try_match_if(
     )
 
 
+def try_match_while(
+    line_str: str
+) -> Optional[LazyWhileToken]:
+    if not line_str.startswith("while ") or not line_str.endswith(" do"): return None
+    return LazyWhileToken(
+        EquationToken(" ".join(line_str.split(" ")[1:-1:])[1:-1:].split(" ")), # once again, parse later.
+        []
+    )
+
+
 def lex_lines(
     lines: list[str],
     at_idx: list[int] = [-1]
@@ -118,6 +128,7 @@ def lex_lines(
         variable = try_match_variable_declare(line)
         function = try_match_function(line)
         if_t = try_match_if(line)
+        while_t = try_match_while(line)
 
         if variable != None:
             tokens.append(variable)
@@ -137,6 +148,14 @@ def lex_lines(
                 tokens.append(if_t)
             else:
                 tokens.append(UnclosedIfToken(nested_tokens[0], if_t.kind_of_if))
+
+        elif while_t != None:
+            nested_tokens = lex_lines(lines, at_idx)
+            if nested_tokens[1]:
+                while_t.statements = nested_tokens[0]
+                tokens.append(while_t)
+            else:
+                tokens.append(UnclosedWhileToken(nested_tokens[0]))
 
         else:
             tokens.append(None)

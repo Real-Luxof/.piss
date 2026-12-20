@@ -9,7 +9,8 @@ class TokenType(Enum):
     FUNCTION = 4,
     IF = 5,
     ELIF = 6,
-    ELSE = 7
+    ELSE = 7,
+    WHILE = 8
 
 class Token(Protocol):
     def type(self) -> TokenType:
@@ -284,5 +285,41 @@ class UnclosedIfToken(IfToken, UnclosedRecursiveToken):
 
     def is_lazy(self) -> bool: return True
     def what_kind(self) -> IfType: return self.kind_of_if
+    def nested(self) -> list[Token]: return self.statements # type: ignore
+    def set_nested(self, to: list[Token]) -> None: self.statements = to
+
+class WhileToken(RecursiveToken, Protocol):
+    REGEX: str = r"while \((?P<equation>[^\)]+)\) do"
+
+    def type(self) -> TokenType:
+        return TokenType.WHILE
+    def is_lazy(self) -> bool:
+        ...
+
+class RigorousWhileToken(WhileToken):
+    def __init__(self, equation: EquationToken, statements: list[Token]):
+        self.equation = equation
+        self.statements = statements
+
+    def is_lazy(self) -> bool: return False
+    def nested(self) -> list[Token]: return self.statements
+    def set_nested(self, to: list[Token]) -> None: self.statements = to
+
+class LazyWhileToken(WhileToken):
+    """Useful for the lexer. Does not exist beyond the lexing stage."""
+    def __init__(self, equation: EquationToken, statements: list[Optional[Token]]):
+        self.equation = equation
+        self.statements = statements
+
+    def is_lazy(self) -> bool: return True
+    def nested(self) -> list[Token]: return self.statements # type: ignore
+    def set_nested(self, to: list[Token]) -> None: self.statements: list[Optional[Token]] = to # type: ignore
+
+class UnclosedWhileToken(WhileToken, UnclosedRecursiveToken):
+    """Useful for the lexer. Does not exist beyond the lexing stage."""
+    def __init__(self, statements: list[Optional[Token]]):
+        self.statements = statements
+
+    def is_lazy(self) -> bool: return True
     def nested(self) -> list[Token]: return self.statements # type: ignore
     def set_nested(self, to: list[Token]) -> None: self.statements = to

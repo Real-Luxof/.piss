@@ -3,7 +3,7 @@ from typing import Optional
 from lexer import lex
 from lib import Result, isint
 from parser import parse
-from tokens import EquationToken, IfType, LineSeperatorToken, RigorousFunctionToken, RigorousIfToken, Token, VariableDeclarationToken
+from tokens import EquationToken, IfType, LineSeperatorToken, RigorousFunctionToken, RigorousIfToken, RigorousWhileToken, Token, VariableDeclarationToken
 
 # callstack shenanigans
 how2gtfoutofafn = """; Evil
@@ -182,10 +182,11 @@ def compile_tokens(
     AST: list[Token],
     variables: list[str],
     functions: dict[str, RigorousFunctionToken],
-    if_counter: int = 0
+    if_counter: int = 0,
+    while_counter: int = 0
 ) -> Result[list[str]]:
     assembly: list[str] = []
-    
+
     current_if_chain_ending_lines = [] # to rewire as i find elifs and elses
 
     line = 1
@@ -226,7 +227,7 @@ def compile_tokens(
                     f"jmp $OUTPUT :IF-END-{if_counter}"
                 ]
 
-            more_assembly = compile_tokens(token.statements, variables, functions, if_counter)
+            more_assembly = compile_tokens(token.statements, variables, functions, if_counter + 1, while_counter)
             if more_assembly.is_err(): return Result.err(f"{line}: {more_assembly.msg()}")
             assembly += more_assembly.val() + [f":IF-END-{if_counter}"]
 
@@ -239,6 +240,23 @@ def compile_tokens(
 
             current_if_chain_ending_lines.append(len(assembly) - 1)
             if_counter += 1
+
+        elif isinstance(token, RigorousWhileToken):
+            equation = equation_to_asm(token.equation.equation, variables, functions)
+            inner_asm = compile_tokens(token.statements, variables, functions, if_counter, while_counter + 1)
+            if equation.is_err(): return Result.err(f"{line}: {equation.msg()}")
+            elif inner_asm.is_err(): return Result.err(f"{line}: {inner_asm.msg()}")
+
+            assembly += [
+                f":WHILE-{while_counter}"
+            ] + equation.val() + [
+                "~ $OUTPUT"
+                f"jmp $OUTPUT :WHILE-END-{while_counter}"
+            ] + inner_asm.val() + [
+                f"jmp 1 :WHILE-{while_counter}"
+                f":WHILE-END-{while_counter}"
+            ]
+            while_counter += 1
 
 
     return Result.ok(assembly)
