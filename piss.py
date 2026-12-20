@@ -106,37 +106,25 @@ def equation_to_asm(
 
             elif token in ("&&", "||"):
                 left = operands.pop()
-                free1 = pick_a_free_reg(regs, taken)
-                free2 = ""
+                # right: (0, 1) | isint(right) | "$OUTPUT"
+                # left: (0, 1) | isint(left)
+                # but isint(left) and isint(right) has already been handled
+                # so logically, by this point:
+                # right: "$OUTPUT"
+                # left: (0, 1) | isint(left)
                 leftb = ""
                 rightb = ""
 
-                if free1 != "$OUTPUT":
-                    asm.append(f"mov $OUTPUT {free1[1::]}")
-
                 if left not in base_bools:
-                    leftb = "$OUTPUT"
-                    asm.append(f"!= {left} 0")
-                    if right not in base_bools:
-                        if right == "$OUTPUT":
-                            rightb = free1
-                        else:
-                            free2 = pick_a_free_reg(regs, taken)
-                            leftb = free2
-                            rightb = "$OUTPUT"
-                            asm.append(f"mov $OUTPUT {free2[1::]}")
-                            asm.append(f"!= {left} 0")
-
-                elif right not in base_bools:
-                    leftb = left
-                    rightb = "$OUTPUT"
-                    asm.append(f"!= {right} 0")
-
+                    free = pick_a_free_reg(regs, taken)
+                    asm += [
+                        f"mov $OUTPUT {free[1::]}"
+                        f"!= {left} 0"
+                        f"& $OUTPUT {free[1::]}"
+                    ]
+                    taken[free] = False
                 else:
-                    leftb = left
-                    rightb = right
-
-                asm.append(f"{"&" if token == "&&" else "|"} {leftb} {rightb}")
+                    asm.append(f"& $OUTPUT {left}")
 
             elif token == "**":
                 # TODO: impl pow in stdlib
