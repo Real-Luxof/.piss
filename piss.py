@@ -54,12 +54,9 @@ def equation_to_asm(
             operands.append(token)
 
         elif token in variables:
-            for reg in regs:
-                if not taken[reg]:
-                    taken[reg] = True
-                    operands.append(reg)
-                    asm.append(f"ramo {reg[1::]} {variables.index(token) + 1}")
-                    break
+            reg = pick_a_free_reg(regs, taken)
+            operands.append(reg)
+            asm.append(f"ramo {reg[1::]} {variables.index(token) + 1}")
 
         elif token in EquationToken.OPS:
             right = operands.pop()
