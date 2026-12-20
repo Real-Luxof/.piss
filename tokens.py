@@ -9,9 +9,7 @@ class TokenType(Enum):
     FUNCTION = 4,
     IF = 5,
     ELIF = 6,
-    ELSE = 7,
-    LABEL = 8,
-    GOTO = 9
+    ELSE = 7
 
 class Token(Protocol):
     def type(self) -> TokenType:
@@ -23,10 +21,11 @@ class RecursiveToken(Token, Protocol):
         ...
     def set_nested(self, to: list[Token]) -> None:
         ...
+    def is_unclosed(self) -> bool: return False
 
 @runtime_checkable
 class UnclosedRecursiveToken(RecursiveToken, Protocol):
-    pass
+    def is_unclosed(self) -> bool: return True
 
 class LineSeperatorToken(Token):
     def type(self) -> TokenType: return TokenType.LINE_SEPARATOR
@@ -246,6 +245,13 @@ class IfToken(RecursiveToken, Protocol):
 
     def is_lazy(self) -> bool:
         ...
+    def what_kind(self) -> IfType:
+        ...
+    def type(self) -> TokenType:
+        match self.what_kind():
+            case IfType.IF: return TokenType.IF
+            case IfType.ELIF: return TokenType.ELIF
+            case IfType.ELSE: return TokenType.ELSE
 
 class RigorousIfToken(IfToken):
     def __init__(self, equation: EquationToken, statements: list[Token], kind_of_if: IfType):
@@ -254,7 +260,7 @@ class RigorousIfToken(IfToken):
         self.kind_of_if = kind_of_if
 
     def is_lazy(self) -> bool: return False
-    def type(self) -> TokenType: return self.kind_of_if # type: ignore
+    def what_kind(self) -> IfType: return self.kind_of_if
     def nested(self) -> list[Token]: return self.statements
     def set_nested(self, to: list[Token]) -> None: self.statements = to
 
@@ -266,7 +272,7 @@ class LazyIfToken(IfToken):
         self.kind_of_if = kind_of_if
 
     def is_lazy(self) -> bool: return True
-    def type(self) -> TokenType: return self.kind_of_if # type: ignore
+    def what_kind(self) -> IfType: return self.kind_of_if
     def nested(self) -> list[Token]: return self.statements # type: ignore
     def set_nested(self, to: list[Token]) -> None: self.statements: list[Optional[Token]] = to # type: ignore
 
@@ -277,6 +283,6 @@ class UnclosedIfToken(IfToken, UnclosedRecursiveToken):
         self.kind_of_if = kind_of_if
 
     def is_lazy(self) -> bool: return True
-    def type(self) -> TokenType: return self.kind_of_if # type: ignore
+    def what_kind(self) -> IfType: return self.kind_of_if
     def nested(self) -> list[Token]: return self.statements # type: ignore
     def set_nested(self, to: list[Token]) -> None: self.statements = to
