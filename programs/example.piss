@@ -9,6 +9,7 @@ c = a + b
 c += 1
 if (c == 5) then
     c += 1
+end
 elif (c == 4) then
     c += 1
 end

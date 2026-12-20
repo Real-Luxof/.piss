@@ -1,15 +1,36 @@
 ; a = 2
 mov 2 OUTPUT
-rami $OUTPUT 1
+rami $OUTPUT 65535
 ; b = 3
 mov 3 OUTPUT
-rami $OUTPUT 2
+rami $OUTPUT 65533
 ; c = a b +
-ramo OUTPUT 1
-ramo FREE1 2
+ramo 65535 OUTPUT
+ramo 65533 FREE1
 + $OUTPUT $FREE1
-rami $OUTPUT 3
+rami $OUTPUT 65534
 ; c += 1
-ramo OUTPUT 3
+ramo 65534 OUTPUT
 + $OUTPUT 1
-rami $OUTPUT 3
+rami $OUTPUT 65534
+; if (c 5 ==) then ... end
+ramo 65534 OUTPUT
+== $OUTPUT 5
+~ $OUTPUT
+jmp $OUTPUT :IF-END-0
+; c += 1
+ramo 65534 OUTPUT
++ $OUTPUT 1
+rami $OUTPUT 65534
+jmp 1 :IF-END-1
+:IF-END-0
+; elif (c 4 ==) then ... end
+ramo 65534 OUTPUT
+== $OUTPUT 4
+~ $OUTPUT
+jmp $OUTPUT :IF-END-1
+; c += 1
+ramo 65534 OUTPUT
++ $OUTPUT 1
+rami $OUTPUT 65534
+:IF-END-1
