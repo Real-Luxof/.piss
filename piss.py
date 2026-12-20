@@ -162,6 +162,9 @@ def equation_to_asm(
                 left = operands.pop()
                 asm.append(f"{"mul" if token == "<<" else "div"} {left} {2 ** int(right)}")
 
+            elif token == "@":
+                asm.append(f"ramo {right} OUTPUT")
+
             if right in taken.keys():
                 taken[right] = False
 
