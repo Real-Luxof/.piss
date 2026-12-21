@@ -33,6 +33,35 @@ def pick_a_free_reg(
     raise MemoryError("Uhm no more free regs yahoo")
 
 
+def do_math_quick(
+    op: str,
+    righti: int,
+    lefti: int = 0
+) -> str:
+    match op:
+        case "+": return str(lefti + righti)
+        case "-": return str(lefti - righti)
+        case "*": return str(lefti * righti)
+        case "/": return str(lefti / righti)
+        case "%": return str(lefti % righti)
+        case "==": return str(1 if lefti == righti else 0)
+        case "!=": return str(1 if lefti != righti else 0)
+        case "&": return str(lefti & righti)
+        case "|": return str(lefti | righti)
+        case "^": return str(lefti ^ righti)
+        case "<": return str(1 if lefti < righti else 0)
+        case ">": return str(1 if lefti > righti else 0)
+        case "<=": return str(1 if lefti <= righti else 0)
+        case ">=": return str(1 if lefti >= righti else 0)
+        case "&&": return str(1 if bool(lefti) and bool(righti) else 0)
+        case "||": return str(1 if bool(lefti) or bool(righti) else 0)
+        case "**": return str(lefti**righti)
+        case "<<": return str(lefti << righti)
+        case ">>": return str(lefti >> righti)
+        case "!": return str(1 if not bool(righti) else 0)
+        case "~": return str(~righti)
+        case _: raise ValueError("Whadafuq")
+
 def equation_to_asm(
     equation: list[str],
     variables: list[str],
@@ -69,39 +98,11 @@ def equation_to_asm(
                 token = "&" if token == "&&" else "|"
             
             if isint(right) and token in ("!", "~"):
-                righti = int(right)
-                new = 0
-                match token:
-                    case "!": new = 1 if not bool(righti) else 0
-                    case "~": new = ~righti
-                operands.append(new)
+                operands.append(do_math_quick(token, int(right)))
                 continue
 
             elif isint(operands[-1]) and isint(right):
-                lefti = int(operands.pop())
-                righti = int(right)
-                new = 0
-                match token:
-                    case "+": new = lefti + righti
-                    case "-": new = lefti - righti
-                    case "*": new = lefti * righti
-                    case "/": new = lefti / righti
-                    case "%": new = lefti % righti
-                    case "==": new = 1 if lefti == righti else 0
-                    case "!=": new = 1 if lefti != righti else 0
-                    case "&": new = lefti & righti
-                    case "|": new = lefti | righti
-                    case "^": new = lefti ^ righti
-                    case "<": new = 1 if lefti < righti else 0
-                    case ">": new = 1 if lefti > righti else 0
-                    case "<=": new = 1 if lefti <= righti else 0
-                    case ">=": new = 1 if lefti >= righti else 0
-                    case "&&": new = 1 if bool(lefti) and bool(righti) else 0
-                    case "||": new = 1 if bool(lefti) or bool(righti) else 0
-                    case "**": new = lefti**righti
-                    case "<<": new = lefti << righti
-                    case ">>": new = lefti >> righti
-                operands.append(str(new))
+                operands.append(do_math_quick(token, int(right), int(operands.pop())))
                 continue
 
             if token in ("+", "-", "*", "/", "%", "==", "!=", "&", "|", "^", "<", ">", "<=", ">="):
@@ -115,7 +116,15 @@ def equation_to_asm(
                 asm.append(f"{token} {right}")
 
             elif token == "@":
-                asm.append(f"ramo {right} {"OUTPUT" if not taken["$OUTPUT"] else pick_a_free_reg(regs, taken)[1::]}")
+                if not taken["$OUTPUT"]:
+                    asm.append(f"ramo {right} OUTPUT")
+                else:
+                    if right in taken.keys():
+                        taken[right] = False
+                    free = pick_a_free_reg(regs, taken)
+                    asm.append(f"ramo {right} {free}")
+                    # hacky but i don't want to stick a continue here
+                    taken[free] = False
 
             elif token == "#":
                 if right not in regs_to_variables.keys(): return Result.err(f"The '#' (reference) operator MUST receive a variable for input, to give its address in RAM.")
@@ -175,9 +184,10 @@ def equation_to_asm(
 
             reg = pick_a_free_reg(regs, taken)
             operands.append(reg)
-            if reg == "$OUTPUT": continue
-            print("gah")
-            asm.append(f"mov $OUTPUT {reg[1::]}")
+            # wait, why did these three lines exist?
+            #if reg == "$OUTPUT": continue
+            #print("gah")
+            #asm.append(f"mov $OUTPUT {reg[1::]}")
 
             newly_booled = reg if token in ("==", "!=", "<", ">", "<=", ">=") or (token in ("&", "|") and left_right.issubset(booleans)) else ""
             if right in booleans: booleans.remove(right)
