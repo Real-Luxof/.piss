@@ -68,8 +68,13 @@ def equation_to_asm(
             if token in ("&&", "||") and left_right.issubset(booleans):
                 token = "&" if token == "&&" else "|"
             
-            if isint(right) and token == "~":
-                operands.append(~int(right))
+            if isint(right) and token in ("!", "~"):
+                righti = int(right)
+                new = 0
+                match token:
+                    case "!": new = 1 if not bool(righti) else 0
+                    case "~": new = ~righti
+                operands.append(new)
                 continue
 
             elif isint(operands[-1]) and isint(right):
@@ -103,8 +108,18 @@ def equation_to_asm(
                 left = operands.pop()
                 asm.append(f"{token} {left} {right}")
 
+            elif token == "!":
+                asm.append(f"~ {right}" if right in booleans else f"== {right} 0")
+
             elif token == "~":
                 asm.append(f"{token} {right}")
+
+            elif token == "@":
+                asm.append(f"ramo {right} {"OUTPUT" if not taken["$OUTPUT"] else pick_a_free_reg(regs, taken)[1::]}")
+
+            elif token == "#":
+                if right not in regs_to_variables.keys(): return Result.err(f"The '#' (reference) operator MUST receive a variable for input, to give its address in RAM.")
+                operands.append(variables.index(65535 - regs_to_variables[right]))
 
             elif token in ("&&", "||"):
                 left = operands.pop()
@@ -148,13 +163,6 @@ def equation_to_asm(
 
                 left = operands.pop()
                 asm.append(f"{"mul" if token == "<<" else "div"} {left} {2 ** int(right)}")
-
-            elif token == "@":
-                asm.append(f"ramo {right} OUTPUT")
-
-            elif token == "#":
-                if right not in regs_to_variables.keys(): return Result.err(f"The '#' (reference) operator MUST receive a variable for input, to give its address in RAM.")
-                operands.append(variables.index(65535 - regs_to_variables[right]))
 
             if right in taken.keys():
                 taken[right] = False
