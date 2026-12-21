@@ -199,7 +199,7 @@ class EquationToken(Token):
         return (missing_vars, missing_funs)
 
 class FunctionToken(RecursiveToken, Protocol):
-    REGEX: str = r"fn (?P<name>[^\(]+)\((?P<args>([^,\)\s]+(,\s*)?)*)\) then"
+    REGEX: str = r"fn (?P<name>[^\(]+)\((?P<args>([^,\)\s]+(,\s*)?)*)\)"
     ARGUMENTS_REGEX: str = r"(?P<name>[^,\)\s]+)(,\s*)?"
 
     def type(self) -> TokenType: return TokenType.FUNCTION
