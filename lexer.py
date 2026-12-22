@@ -2,7 +2,7 @@
 
 from string import punctuation
 from typing import Optional
-from tokens import EquationToken, FunctionToken, IfType, LazyFunctionToken, LazyIfToken, LazyWhileToken, RecursiveToken, Token, UnclosedFunctionToken, UnclosedIfToken, UnclosedWhileToken, VariableDeclarationToken, LineSeperatorToken
+from tokens import EquationToken, FunctionToken, IfType, LazyFunctionToken, LazyIfToken, LazyWhileToken, PointerAccessToken, RecursiveToken, Token, UnclosedFunctionToken, UnclosedIfToken, UnclosedWhileToken, VariableDeclarationToken, LineSeperatorToken
 from lib import isint
 import re
 
@@ -40,6 +40,7 @@ def try_match_variable_declare(
     line: str
 ) -> Optional[VariableDeclarationToken]:
     tokens = line.split(" ")
+    while "" in tokens: tokens.remove("")
     if len(tokens) < 3: return None
 
     for special_char in punctuation:
@@ -62,6 +63,7 @@ def try_match_variable_declare(
         # but i'll just throw errors in the parser later
         EquationToken(tokens[2::])
     )
+
 
 def try_match_function(
     line: str
@@ -86,7 +88,7 @@ def try_match_if(
     kind_of_if = IfType.IF
     if not line_str.startswith("if "):
         if not line_str.startswith("elif "):
-            if not line_str.startswith("else"): return None
+            if not line_str.startswith("else "): return None
             kind_of_if = IfType.ELSE
         else: kind_of_if = IfType.ELIF
     elif not line_str.endswith(" then"): return None
