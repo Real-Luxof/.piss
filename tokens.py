@@ -51,13 +51,13 @@ class VariableDeclarationToken(Token):
 
 class EquationToken(Token):
     OPS = ["+", "-", "*", "/", "%", "**", "==", "!=", "<", ">", "<=", ">=", "&", "&&", "|", "||", "^", "<<", ">>", "~", "!", "-", "@", "#"]
-    UNARIES = ["~", "!", "-", "@", "#"]
+    UNARIES = ["-", "~", "!", "@", "#"]
     precedence = {
         "@": 12, # pointer dereference
         "#": 12, # reference
         "~": 11,
         "!": 11,
-        "-": 11,
+        #"-": 11, # uhm overlapper unary!!!
         "**": 10,
         "*": 9,
         "/": 9,
@@ -78,18 +78,16 @@ class EquationToken(Token):
         "&&": 1,
         "||": 0
     }
-    right_assoc = ["@", "#", "~", "!", "-", "**"]
+    right_assoc = ["@", "#", "~", "!", "**"]
 
     @classmethod
     def shunting_yard(cls, equation: list[str]) -> Result[list[str]]:
         processed_eq = []
         for part in equation:
-            term = ""
+            term = part
             if part[0] in cls.UNARIES:
                 processed_eq.append(part[0])
                 term = part[1::]
-            else:
-                term = part
 
             if "(" in term:
                 processed_eq.append(term[:term.index("(") + 1:])
@@ -112,7 +110,7 @@ class EquationToken(Token):
                     return Result.err(f"{term} is NOT a valid binary number.")
                 term = str(int(term, 2))
 
-            elif term == "":
+            elif str.isspace(term) or term == "":
                 continue
 
             processed_eq.append(term)
@@ -122,8 +120,12 @@ class EquationToken(Token):
         next_lp_is_function: int = -1
         is_function_stack: list[int] = []
 
+        previ = ""
         while len(processed_eq) > 0:
             token = processed_eq.pop(0)
+            if (previ + token) in cls.OPS:
+                token = previ + token
+                previ = ""
 
             if isint(token):
                 out_queue.append(token)
@@ -132,11 +134,17 @@ class EquationToken(Token):
                 next_lp_is_function = 0
                 op_stack.append(token)
 
-            elif token in cls.OPS: 
+            elif token in cls.OPS:
+                prec = cls.precedence[token]
+                right_assoc = token in cls.right_assoc
+                if (previ in cls.OPS or previ == "(" or previ == "") and token == "-":
+                    prec = 11
+                    right_assoc = True
+
                 while (
                     len(op_stack) > 0 and
                     op_stack[-1] != "(" and
-                    (cls.precedence[op_stack[-1]] > cls.precedence[token] or (cls.precedence[op_stack[-1]] == cls.precedence[token] and token not in cls.right_assoc))
+                    (cls.precedence[op_stack[-1]] > prec or (cls.precedence[op_stack[-1]] == prec and not right_assoc))
                 ):
                     out_queue.append(op_stack.pop())
                 op_stack.append(token)
@@ -167,6 +175,8 @@ class EquationToken(Token):
             else:
                 # assume it's some kind of variable?
                 out_queue.append(token)
+
+            previ = token
 
         while len(op_stack) > 0:
             out_queue.append(op_stack.pop())
