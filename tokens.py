@@ -132,7 +132,7 @@ class EquationToken(Token):
                 next_lp_is_function = 0
                 op_stack.append(token)
 
-            elif token in cls.OPS:
+            elif token in cls.OPS: 
                 while (
                     len(op_stack) > 0 and
                     op_stack[1] != "(" and
@@ -335,6 +335,28 @@ class PointerAccessToken(Token):
     def __init__(
         self,
         name: str,
+        start: int,
+        stop: int,
+        step: int,
+        assign_op: str,
+        value: EquationToken | ArrayToken
+    ):
+        self.name = name
+        self.start = start
+        self.end = stop
+        self.step = step
+        self.assign_op = assign_op
+        self.value = value
+        self.is_array_assignment = isinstance(value, ArrayToken)
+
+    def type(self) -> TokenType: return TokenType.PTR_ACCESS
+
+class LazyPointerAccessToken(Token):
+    """Only for the lexer."""
+
+    def __init__(
+        self,
+        name: str,
         start: Optional[int],
         stop: Optional[int],
         step: Optional[int],
@@ -353,15 +375,11 @@ class PointerAccessToken(Token):
 
 class ArrayToken(Token):
     REGEX = r"(\d+(?=,\s*))*\d+"
-    def __init__(self, array: list[int]):
+    def __init__(self, array: list[EquationToken]):
         self.array = array
 
     def type(self) -> TokenType: return TokenType.ARRAY
 
     @classmethod
-    def of_array(cls, values: list[str]) -> ArrayToken:
-        return ArrayToken([int(ele) for ele in values])
-    
-    @classmethod
-    def of_string(cls, values: str) -> ArrayToken:
-        return ArrayToken([int.from_bytes(ele.encode("utf-16")) for ele in values])
+    def of_string(cls, string: str) -> ArrayToken:
+        return ArrayToken([EquationToken([char]) for char in string])
