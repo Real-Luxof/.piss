@@ -2,7 +2,7 @@
 
 from string import punctuation
 from typing import Optional
-from tokens import EquationToken, FunctionToken, IfType, LazyFunctionToken, LazyIfToken, LazyWhileToken, PointerAccessToken, RecursiveToken, Token, UnclosedFunctionToken, UnclosedIfToken, UnclosedWhileToken, VariableDeclarationToken, LineSeperatorToken
+from tokens import ArrayToken, EquationToken, FunctionToken, IfType, LazyFunctionToken, LazyIfToken, LazyWhileToken, PointerAccessToken, RecursiveToken, Token, UnclosedFunctionToken, UnclosedIfToken, UnclosedWhileToken, VariableDeclarationToken, LineSeperatorToken
 from lib import isint
 import re
 
@@ -63,6 +63,57 @@ def try_match_variable_declare(
         # but i'll just throw errors in the parser later
         EquationToken(tokens[2::])
     )
+
+
+# Fortran-like array ptr access :)
+def try_match_ptr_access(
+    line: str
+) -> Optional[PointerAccessToken]:
+    tokens = line.split(" ")
+    while "" in tokens: tokens.remove("")
+    if len(tokens) < 3: return None
+
+    name_and_access = tokens[0]
+    if "[" not in name_and_access or not name_and_access.endswith("]"): return None
+
+    name = name_and_access[:name_and_access.index("["):]
+    access = name_and_access[name_and_access.index("[") + 1:-1:]
+    access_pieces = access.split(":")
+    if len(access_pieces) > 3 or not all([isint(ele) or ele == "" for ele in access_pieces]): return None
+    access_pieces = [None if not isint(ele) else int(ele) for ele in access_pieces]
+    while len(access_pieces) < 3: access_pieces.append(None)
+
+    assigner = tokens[1]
+    value = line[line.index(tokens[2])::]
+
+    if assigner in ("+=", "-=", "*=", "/=", "%=", "**=") or (assigner == "=" and not (value.startswith("\"") or value.startswith("["))):
+        if (value.startswith("\"") and value.endswith("\"")) or (value.startswith("[") and value.endswith("]")): return None
+        return PointerAccessToken(
+            name,
+            access_pieces[0],
+            access_pieces[1],
+            access_pieces[2],
+            assigner,
+            EquationToken(list(value))
+        )
+    else:
+        pass_in: ArrayToken
+
+        if value.startswith("\"") and value.endswith("\""):
+            pass_in = ArrayToken.of_string(value[1:-1:])
+        elif value.startswith("[") and value.endswith("]"):
+            pass_in = ArrayToken.of_array(re.findall(ArrayToken.REGEX, value[1:-1:]))
+        else:
+            return None
+
+        return PointerAccessToken(
+            name,
+            access_pieces[0],
+            access_pieces[1],
+            access_pieces[2],
+            assigner,
+            pass_in
+        )
 
 
 def try_match_function(
