@@ -10,7 +10,9 @@ class TokenType(Enum):
     IF = 5,
     ELIF = 6,
     ELSE = 7,
-    WHILE = 8
+    WHILE = 8,
+    PTR_ACCESS = 9,
+    ARRAY = 10
 
 class Token(Protocol):
     def type(self) -> TokenType:
@@ -33,7 +35,7 @@ class LineSeperatorToken(Token):
 
 class VariableDeclarationToken(Token):
     RELAXED_REGEX = r"(?P<name>\S+)\s*(?P<assigner>\S+)\s*(?P<value>.*)"
-    STRICT_REGEX = r"(?P<name>\D[a-zA-Z1-9]*)\s*(?P<assigner>(\+|-|\*|\/|\%|\*\*)?=)\s*(?P<value>.+)"
+    STRICT_REGEX = r"(?P<name>\D[a-zA-Z1-9]*)\s*(?P<assigner>(\*\*|[+\-*\/%])?=)\s*(?P<value>.+)"
 
     def __init__(
         self,
@@ -109,7 +111,10 @@ class EquationToken(Token):
                 if not isint(term, 2):
                     return Result.err(f"{term} is NOT a valid binary number.")
                 term = str(int(term, 2))
-    
+
+            elif term == "":
+                continue
+
             processed_eq.append(term)
 
         out_queue = []
@@ -117,7 +122,6 @@ class EquationToken(Token):
         next_lp_is_function: int = -1
         is_function_stack: list[int] = []
 
-        token = ""
         while len(processed_eq) > 0:
             token = processed_eq.pop(0)
 
@@ -323,3 +327,41 @@ class UnclosedWhileToken(WhileToken, UnclosedRecursiveToken):
     def is_lazy(self) -> bool: return True
     def nested(self) -> list[Token]: return self.statements # type: ignore
     def set_nested(self, to: list[Token]) -> None: self.statements = to
+
+class PointerAccessToken(Token):
+    NAME_REGEX = r"(?P<name>\D[a-zA-Z1-9]*)\[(((?P<start>\d+):((?P<end>\d+):)(?P<step>\d+))?)?\]"
+    REGEX = r"(?P<name>\D[a-zA-Z1-9]*)\[(((?P<start>\d+):((?P<end>\d+):)(?P<step>\d+))?)?\]\s*((?P<assigner1>(\*\*|[+\-*\/%])=)\s*(?P<equation>[^\"\[\]]+)|((?P<assigner2>=\s*)(?P<array>(\"[^\"]*\")|(\[((\d+,\s*)*(\d+))?\]))))$"
+
+    def __init__(
+        self,
+        name: str,
+        start: Optional[int],
+        stop: Optional[int],
+        step: Optional[int],
+        assign_op: str,
+        value: EquationToken | ArrayToken
+    ):
+        self.name = name
+        self.start = start
+        self.end = stop
+        self.step = step
+        self.assign_op = assign_op
+        self.value = value
+        self.is_array_assignment = isinstance(value, ArrayToken)
+
+    def type(self) -> TokenType: return TokenType.PTR_ACCESS
+
+class ArrayToken(Token):
+    REGEX = r"(\d+(?=,\s*))*\d+"
+    def __init__(self, array: list[int]):
+        self.array = array
+
+    def type(self) -> TokenType: return TokenType.ARRAY
+
+    @classmethod
+    def of_array(cls, values: list[str]) -> ArrayToken:
+        return ArrayToken([int(ele) for ele in values])
+    
+    @classmethod
+    def of_string(cls, values: str) -> ArrayToken:
+        return ArrayToken([int.from_bytes(ele.encode("utf-16")) for ele in values])
