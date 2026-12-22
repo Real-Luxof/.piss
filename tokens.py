@@ -135,8 +135,8 @@ class EquationToken(Token):
             elif token in cls.OPS: 
                 while (
                     len(op_stack) > 0 and
-                    op_stack[1] != "(" and
-                    (cls.precedence[op_stack[1]] > cls.precedence[token] or (cls.precedence[op_stack[1]] == cls.precedence[token] and token not in cls.right_assoc))
+                    op_stack[-1] != "(" and
+                    (cls.precedence[op_stack[-1]] > cls.precedence[token] or (cls.precedence[op_stack[-1]] == cls.precedence[token] and token not in cls.right_assoc))
                 ):
                     out_queue.append(op_stack.pop())
                 op_stack.append(token)
