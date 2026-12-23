@@ -8,16 +8,7 @@ rami 6 5
 rami 7 6
 rami 8 7
 rami 9 8
-rami $OUTPUT 9
-; array[3:4:1] = 0
-mov 0 OUTPUT
-rami $OUTPUT 3
-rami $OUTPUT 4
-rami $OUTPUT 5
-rami $OUTPUT 6
-rami $OUTPUT 7
-rami $OUTPUT 8
-rami $OUTPUT 9
-rami $OUTPUT 10
-rami $OUTPUT 11
-rami $OUTPUT 12
+rami 10 9
+; array[3:7:2] = 0
+rami 0 3
+rami 0 5

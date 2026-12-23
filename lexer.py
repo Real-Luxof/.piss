@@ -101,7 +101,7 @@ def try_match_ptr_access(
         access_pieces[0],
         access_pieces[1],
         access_pieces[2],
-        ":" in access and len(access) > 0,
+        ":" in access and len(access) == 1,
         assigner,
         pass_in,
         value.startswith("\"")

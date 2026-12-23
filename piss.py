@@ -68,7 +68,6 @@ def equation_to_asm(
     variables: dict[str, Variable],
     functions: dict[str, RigorousFunctionToken]
 ) -> Result[list[str]]:
-    if len(equation) == 1: return Result.ok([f"mov {equation[0]} OUTPUT"])
     asm = []
 
     operands = []
@@ -194,6 +193,8 @@ def equation_to_asm(
             if right in booleans: booleans.remove(right)
             if newly_booled != "": booleans.append(reg)
 
+    if len(operands) == 1: return Result.ok([f"mov {operands[0]} OUTPUT"])
+
     return Result.ok(asm)
 
 
@@ -281,29 +282,29 @@ def compile_tokens(
         elif isinstance(token, PointerAccessToken):
             assembly.append(f"; {token.name}[{token.start}:{token.stop}:{token.step}] {token.assign_op} ")
             variable = variables[token.name]
-            ram_idx = variable.index + token.start
-            step_mul = token.step
+            ram_idx = variable.index
 
             if isinstance(token.value, EquationToken):
                 assembly[-1] += "".join(token.value.equation)
                 equation = equation_to_asm(token.value.equation, variables, functions)
                 if equation.is_err(): return Result.err(f"{line}: {equation.msg()}")
 
-                assembly += equation.val() + [f"rami $OUTPUT {ram_idx + i * step_mul}" for i in range(variable.size)]
+                value = "$OUTPUT"
+                if len(equation.val()) == 1: value = equation.val()[0].split(" ")[1]
+                else: assembly += equation.val()
+                assembly += [f"rami {value} {ram_idx + i}" for i in range(token.start, token.stop, token.step)]
                 continue
 
             assembly[-1] += f"[{", ".join(["".join(equation.equation) for equation in token.value.array])}]"
             for element_idx in range(len(token.value.array)):
                 element = token.value.array[element_idx]
-                print(element.equation)
-                if len(element.equation) == 1 and isint(element.equation[0]):
-                    assembly.append(f"rami {element.equation[0]} {ram_idx + element_idx * step_mul}")
-                    continue
 
-                equation = equation_to_asm(element.equation, variables, functions)
-                if equation.is_err(): return Result.err(f"{line}: {equation.msg()}")
-                
-                assembly += equation.val() + [f"rami $OUTPUT {ram_idx + element_idx}"]
+                asm = equation_to_asm(element.equation, variables, functions)
+                if asm.is_err(): return Result.err(f"{line}: {asm.msg()}")
+                elif len(asm.val()) == 1:
+                    assembly += [f"rami {asm.val()[0].split(" ")[1]} {ram_idx + token.start + element_idx}"]
+                else:
+                    assembly += asm.val() + [f"rami $OUTPUT {ram_idx + token.start + element_idx}"]
 
 
     return Result.ok(assembly)

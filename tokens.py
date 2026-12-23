@@ -85,7 +85,6 @@ class EquationToken(Token):
     @classmethod
     def shunting_yard(cls, equation: str) -> Result[list[str]]:
         processed_eq = []
-        print(equation)
         for match in finditer(cls.REGEX, equation):
             term = match[0]
 
