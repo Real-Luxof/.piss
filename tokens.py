@@ -380,8 +380,6 @@ class PointerAccessToken(Token):
             value
         )
 
-    def is_array_assignment(self) -> bool: return isinstance(self.value, ArrayToken)
-
     def type(self) -> TokenType: return TokenType.PTR_ACCESS
 
 class LazyPointerAccessToken(Token):

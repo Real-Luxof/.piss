@@ -1,9 +1,10 @@
 from sys import argv
 from typing import Optional
+from math import signbit
 from lexer import lex
-from lib import Result, isint
+from lib import Result, Variable, isint
 from parser import parse
-from tokens import EquationToken, IfType, LineSeperatorToken, RigorousFunctionToken, RigorousIfToken, RigorousWhileToken, Token, VariableDeclarationToken
+from tokens import ArrayToken, EquationToken, IfType, LineSeperatorToken, PointerAccessToken, RigorousFunctionToken, RigorousIfToken, RigorousWhileToken, Token, VariableDeclarationToken
 
 # callstack shenanigans
 how2gtfoutofafn = """; Evil
@@ -64,7 +65,7 @@ def do_math_quick(
 
 def equation_to_asm(
     equation: list[str],
-    variables: list[str],
+    variables: dict[str, Variable],
     functions: dict[str, RigorousFunctionToken]
 ) -> Result[list[str]]:
     if len(equation) == 1: return Result.ok([f"mov {equation[0]} OUTPUT"])
@@ -87,7 +88,7 @@ def equation_to_asm(
         elif token in variables:
             reg = pick_a_free_reg(regs, taken)
             operands.append(reg)
-            asm.append(f"ramo {65535 - variables.index(token)} {reg[1::]}")
+            asm.append(f"ramo {variables[token].index} {reg[1::]}")
             regs_to_variables[reg] = token
 
         elif token in EquationToken.OPS:
@@ -128,7 +129,7 @@ def equation_to_asm(
 
             elif token == "#":
                 if right not in regs_to_variables.keys(): return Result.err(f"The '#' (reference) operator MUST receive a variable for input, to give its address in RAM.")
-                operands.append(variables.index(65535 - regs_to_variables[right]))
+                operands.append(variables[regs_to_variables[right]].index)
 
             elif token in ("&&", "||"):
                 left = operands.pop()
@@ -198,7 +199,7 @@ def equation_to_asm(
 
 def compile_tokens(
     AST: list[Token],
-    variables: list[str],
+    variables: dict[str, Variable],
     functions: dict[str, RigorousFunctionToken],
     if_counter: int = 0,
     while_counter: int = 0
@@ -225,7 +226,7 @@ def compile_tokens(
             equation_in_asm = equation_to_asm(equation, variables, functions)
             if equation_in_asm.is_err(): return Result.err(f"{line}: {equation_in_asm.msg()}")
             assembly += equation_in_asm.val()
-            assembly.append(f"rami $OUTPUT {65535 - variables.index(token.var)}")
+            assembly.append(f"rami $OUTPUT {variables[token.var].index}")
 
         elif isinstance(token, RigorousIfToken):
             kind_of_if = ""
@@ -246,7 +247,7 @@ def compile_tokens(
                 ]
 
             more_assembly = compile_tokens(token.statements, variables, functions, if_counter + 1, while_counter)
-            if more_assembly.is_err(): return Result.err(f"{line}: {more_assembly.msg()}")
+            if more_assembly.is_err(): return Result.err(more_assembly.msg())
             assembly += more_assembly.val() + [f":IF-END-{if_counter}"]
 
             if token.kind_of_if != IfType.IF:
@@ -263,7 +264,7 @@ def compile_tokens(
             equation = equation_to_asm(token.equation.equation, variables, functions)
             inner_asm = compile_tokens(token.statements, variables, functions, if_counter, while_counter + 1)
             if equation.is_err(): return Result.err(f"{line}: {equation.msg()}")
-            elif inner_asm.is_err(): return Result.err(f"{line}: {inner_asm.msg()}")
+            elif inner_asm.is_err(): return Result.err(inner_asm.msg())
 
             assembly += [
                 f"; while ({" ".join(token.equation.equation)}) do ... end",
@@ -277,19 +278,50 @@ def compile_tokens(
             ]
             while_counter += 1
 
+        elif isinstance(token, PointerAccessToken):
+            assembly.append(f"; {token.name}[{token.start}:{token.stop}:{token.step}] {token.assign_op} ")
+            variable = variables[token.name]
+            ram_idx = variable.index + token.start
+            step_mul = token.step
+
+            if isinstance(token.value, EquationToken):
+                assembly[-1] += "".join(token.value.equation)
+                equation = equation_to_asm(token.value.equation, variables, functions)
+                if equation.is_err(): return Result.err(f"{line}: {equation.msg()}")
+
+                assembly += equation.val() + [f"rami $OUTPUT {ram_idx + i * step_mul}" for i in range(variable.size)]
+                continue
+
+            assembly[-1] += f"[{", ".join(["".join(equation.equation) for equation in token.value.array])}]"
+            for element_idx in range(len(token.value.array)):
+                element = token.value.array[element_idx]
+                if len(element.equation) == 1 and isint(element.equation[0]):
+                    assembly.append(f"rami {element.equation[0]} {ram_idx + element_idx * step_mul}")
+                    continue
+
+                equation = equation_to_asm(element.equation, variables, functions)
+                if equation.is_err(): return Result.err(f"{line}: {equation.msg()}")
+                
+                assembly += equation.val() + [f"rami $OUTPUT {ram_idx + element_idx}"]
+
 
     return Result.ok(assembly)
 
 
 def compile(file: str) -> Result[list[str]]:
-    variable_names = set()
+    variables_to_be_mapped = {}
     functions = {}
 
-    AST_maybe = parse(lex(file), variable_names, functions, True)
+    AST_maybe = parse(lex(file), variables_to_be_mapped, functions, True)
     if AST_maybe.is_err(): return Result.err(AST_maybe.msg())
     AST = AST_maybe.val()
 
-    variables = list(variable_names)
+    variables = {}
+    index = 0
+    for key in variables_to_be_mapped.keys():
+        size = variables_to_be_mapped[key]
+        index += max(1, size) # uhh non-arrays have size 0
+        variables[key] = Variable(index, size)
 
     compiled = compile_tokens(AST, variables, functions)
     if compiled.is_err(): return Result.err(compiled.msg())

@@ -1,7 +1,5 @@
 from typing import Protocol
 
-from tokens import ArrayToken, EquationToken
-
 class Result[T](Protocol):
     @classmethod
     def ok(cls, val: T) -> Ok[T]:
@@ -47,6 +45,11 @@ class Err[T](Result[T]):
 
     def is_err(self): return True
     def msg(self): return self.message
+
+class Variable():
+    def __init__(self, index: int, size: int):
+        self.index = index
+        self.size = size
 
 def isint(string: str, base: int = 10) -> bool:
     try:

@@ -1,5 +1,6 @@
 from typing import Optional
 from lib import Result
+from math import signbit
 from tokens import ArrayToken, EquationToken, IfType, LazyFunctionToken, LazyIfToken, LazyPointerAccessToken, LazyWhileToken, LineSeperatorToken, PointerAccessToken, RigorousWhileToken, Token, TokenType, RigorousFunctionToken, RigorousIfToken, RecursiveToken, UnclosedRecursiveToken, VariableDeclarationToken
 from lexer import lex
 
@@ -134,6 +135,11 @@ def parse(
                             array += [EquationToken([str(int.from_bytes(" ".encode("utf-16")))]) for i in range(array_length - selected_area_len)]
                         else:
                             array += [EquationToken(["0"]) for i in range(array_length - selected_area_len)]
+
+                reverse_range = not signbit(token.stop - token.start)
+                reverse_step = not signbit(token.step)
+                if reverse_range != reverse_step:
+                    errs.append(f"Error on line {line}: {"Reverse" if reverse_range else "Normal"} range may not be paired up with {"negative" if reverse_step else "positive"} step in array access.")
 
                 parsed_tokens.append(PointerAccessToken(
                     token.name,

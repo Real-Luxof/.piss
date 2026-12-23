@@ -174,6 +174,7 @@ def lex_lines(
         function = try_match_function(line)
         if_t = try_match_if(line)
         while_t = try_match_while(line)
+        ptr_access = try_match_ptr_access(line)
 
         if variable != None:
             tokens.append(variable)
@@ -201,6 +202,9 @@ def lex_lines(
                 tokens.append(while_t)
             else:
                 tokens.append(UnclosedWhileToken(nested_tokens[0]))
+
+        elif ptr_access != None:
+            tokens.append(ptr_access)
 
         else:
             tokens.append(None)
