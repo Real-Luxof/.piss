@@ -121,6 +121,7 @@ class EquationToken(Token):
         is_function_stack: list[int] = []
 
         previ = ""
+        negative = False
         while len(processed_eq) > 0:
             token = processed_eq.pop(0)
             if (previ + token) in cls.OPS:
@@ -128,7 +129,11 @@ class EquationToken(Token):
                 previ = ""
 
             if isint(token):
-                out_queue.append(token)
+                if negative:
+                    out_queue.append(-token)
+                    negative = False
+                else:
+                    out_queue.append(token)
 
             elif token.endswith("("):
                 next_lp_is_function = 0
@@ -138,8 +143,8 @@ class EquationToken(Token):
                 prec = cls.precedence[token]
                 right_assoc = token in cls.right_assoc
                 if (previ in cls.OPS or previ == "(" or previ == "") and token == "-":
-                    prec = 11
-                    right_assoc = True
+                    negative = True
+                    continue
 
                 while (
                     len(op_stack) > 0 and
