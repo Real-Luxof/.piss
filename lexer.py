@@ -2,7 +2,7 @@
 
 from string import punctuation
 from typing import Optional
-from tokens import ArrayToken, EquationToken, FunctionToken, IfType, LazyFunctionToken, LazyIfToken, LazyWhileToken, PointerAccessToken, RecursiveToken, Token, UnclosedFunctionToken, UnclosedIfToken, UnclosedWhileToken, VariableDeclarationToken, LineSeperatorToken
+from tokens import ArrayToken, EquationToken, FunctionToken, IfType, LazyFunctionToken, LazyIfToken, LazyPointerAccessToken, LazyWhileToken, PointerAccessToken, RecursiveToken, Token, UnclosedFunctionToken, UnclosedIfToken, UnclosedWhileToken, VariableDeclarationToken, LineSeperatorToken
 from lib import isint
 import re
 
@@ -48,13 +48,12 @@ def try_match_variable_declare(
             #return f"Variable names may not contain any special characters, yet \"{tokens[0]}\" in \"{line}\" at line number {line_no} was found."
             return None
 
+    if tokens[1] not in ("+=", "-=", "*=", "/=", "%=", "**=" "^=", "&=", "|=", "="):
+        return None
+
     if isint(tokens[0][:1:]):
             #return f"Variable names may not start with numbers, yet \"{tokens[0]}\" in \"{line}\" at line number {line_no} was found."
             return None
-
-    elif tokens[1] not in ("+=", "-=", "*=", "/=", "%=", "**=" "^=", "&=", "|=", "="):
-        #return f"Invalid variable assignment operator found: \"{tokens[1]}\" in \"{line}\" at line number {line_no}."
-        return None
 
     return VariableDeclarationToken(
         tokens[0],
@@ -68,7 +67,7 @@ def try_match_variable_declare(
 # Fortran-like array ptr access :)
 def try_match_ptr_access(
     line: str
-) -> Optional[PointerAccessToken]:
+) -> Optional[LazyPointerAccessToken]:
     tokens = line.split(" ")
     while "" in tokens: tokens.remove("")
     if len(tokens) < 3: return None
@@ -86,34 +85,27 @@ def try_match_ptr_access(
     assigner = tokens[1]
     value = line[line.index(tokens[2])::]
 
-    if assigner in ("+=", "-=", "*=", "/=", "%=", "**=") or (assigner == "=" and not (value.startswith("\"") or value.startswith("["))):
-        if (value.startswith("\"") and value.endswith("\"")) or (value.startswith("[") and value.endswith("]")): return None
-        return PointerAccessToken(
-            name,
-            access_pieces[0],
-            access_pieces[1],
-            access_pieces[2],
-            assigner,
-            EquationToken(list(value))
-        )
+    pass_in: ArrayToken | EquationToken
+
+    if value.startswith("\"") and value.endswith("\""):
+        pass_in = ArrayToken.of_string(value[1:-1:])
+    elif value.startswith("[") and value.endswith("]"):
+        maybe = ArrayToken.of_array(value[1:-1:])
+        if maybe == None: return None
+        pass_in = maybe
     else:
-        pass_in: ArrayToken
+        pass_in = EquationToken(list(value))
 
-        if value.startswith("\"") and value.endswith("\""):
-            pass_in = ArrayToken.of_string(value[1:-1:])
-        elif value.startswith("[") and value.endswith("]"):
-            pass_in = ArrayToken.of_array(re.findall(ArrayToken.REGEX, value[1:-1:]))
-        else:
-            return None
-
-        return PointerAccessToken(
-            name,
-            access_pieces[0],
-            access_pieces[1],
-            access_pieces[2],
-            assigner,
-            pass_in
-        )
+    return LazyPointerAccessToken(
+        name,
+        access_pieces[0],
+        access_pieces[1],
+        access_pieces[2],
+        ":" in access and len(access) > 0,
+        assigner,
+        pass_in,
+        value.startswith("\"")
+    )
 
 
 def try_match_function(

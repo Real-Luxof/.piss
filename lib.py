@@ -1,5 +1,7 @@
 from typing import Protocol
 
+from tokens import ArrayToken, EquationToken
+
 class Result[T](Protocol):
     @classmethod
     def ok(cls, val: T) -> Ok[T]:

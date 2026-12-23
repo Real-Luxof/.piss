@@ -1,6 +1,6 @@
 from typing import Optional
 from lib import Result
-from tokens import EquationToken, IfType, LazyFunctionToken, LazyIfToken, LazyWhileToken, RigorousWhileToken, Token, TokenType, RigorousFunctionToken, RigorousIfToken, RecursiveToken, UnclosedRecursiveToken, VariableDeclarationToken
+from tokens import ArrayToken, EquationToken, IfType, LazyFunctionToken, LazyIfToken, LazyPointerAccessToken, LazyWhileToken, LineSeperatorToken, PointerAccessToken, RigorousWhileToken, Token, TokenType, RigorousFunctionToken, RigorousIfToken, RecursiveToken, UnclosedRecursiveToken, VariableDeclarationToken
 from lexer import lex
 
 
@@ -53,7 +53,7 @@ def quickly_verify_these_tokens_normal(
 # more like validate, to be honest
 def parse(
     lexed_tokens: list[Optional[Token]],
-    variables_so_far: set[str] = set(),
+    variables_so_far: dict[str, int] = dict(),
     functions_so_far: dict[str, RigorousFunctionToken] = {},
     mutate_args: bool = False
 ) -> Result[list[Token]]:
@@ -64,94 +64,165 @@ def parse(
     parsed_tokens: list[Token] = []
     errs: list[str] = []
 
-    variables: set[str]
-    functions: dict[str, RigorousFunctionToken]
-    if mutate_args:
-        variables = variables_so_far
-        functions = functions_so_far
-    else:
-        variables = variables_so_far.copy()
-        functions = functions_so_far.copy()
+    variables: dict[str, int] = variables_so_far if mutate_args else variables_so_far.copy()
+    functions: dict[str, RigorousFunctionToken] = functions_so_far if mutate_args else functions_so_far.copy()
+
     line = 1
     if_chain = False
     for token in tokens:
-        match token.type():
-            case TokenType.LINE_SEPARATOR:
-                parsed_tokens.append(token)
-                line += 1
+        if isinstance(token, LineSeperatorToken):
+            parsed_tokens.append(token)
+            line += 1
 
-            case TokenType.VARIABLE_DECLARATION:
-                # of course it is, whatever do you mean?
-                var_token: VariableDeclarationToken = token # type: ignore
+        elif isinstance(token, VariableDeclarationToken):
+            maybe = EquationToken.of_infix(token.equation.equation)
+            if maybe.is_err(): errs.append(f"Error on line {line}, from the equation provided: {maybe.msg()}")
+            equation = maybe.val()
 
-                maybe = EquationToken.of_infix(var_token.equation.equation)
-                if maybe.is_err(): errs.append(f"Error on line {line}, from the equation provided: {maybe.msg()}")
-                equation = maybe.val()
+            valid_res = equation.validate(variables, functions)
+            if len(valid_res[0]) > 0 or len(valid_res[1]) > 0:
+                errs.append(f"Error on line {line}: this equation makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(valid_res[0])}\nMissing functions: {", ".join(valid_res[1])}")
 
-                valid_res = equation.validate(variables, functions.keys())
-                if len(valid_res[0]) > 0 or len(valid_res[1]) > 0:
-                    errs.append(f"Error on line {line}: this equation makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(valid_res[0])}\nMissing functions: {", ".join(valid_res[1])}")
+            if token.assignment_op == "=":
+                variables[token.var] = 0
+            elif token.var not in variables:
+                errs.append(f"Error on line {line}: cannot perform {token.assignment_op} on {token.var} because {token.var} does not exist yet!")
 
-                if var_token.assignment_op == "=":
-                    variables.add(var_token.var)
-                elif var_token.var not in variables:
-                    errs.append(f"Error on line {line}: cannot perform {var_token.assignment_op} on {var_token.var} because {var_token.var} does not exist yet!")
+            parsed_tokens.append(VariableDeclarationToken(
+                token.var,
+                token.assignment_op,
+                equation
+            ))
 
-                parsed_tokens.append(VariableDeclarationToken(
-                    var_token.var,
-                    var_token.assignment_op,
-                    equation
+        elif isinstance(token, LazyPointerAccessToken):
+            existing_array = token.name in variables
+            if token.assign_op != "=":
+                if not existing_array:
+                    errs.append(f"Error on line {line}: Cannot perform {token.assign_op} on variable {token.name} when it doesn't exist yet.")
+                elif not variables[token.name]:
+                    errs.append(f"Error on line {line}: Cannot perform {token.assign_op} on variable {token.name} when it already exists as a non-array.")
+
+            token.start = 0 if token.start == None else token.start
+            token.step = 1 if token.step == None else token.step
+            array_length: int
+
+            if token.is_array_assignment():
+                if token.assign_op != "=":
+                    errs.append(f"Error on line {line}: cannot perform {token.assign_op} on arrays.")
+                elif token.is_single_index:
+                    errs.append(f"Error on line {line}: cannot perform {token.assign_op} on a single index, using arrays.")
+
+                array = []
+                for idx in range(len(token.value.array)): # type: ignore # ug
+                    ele = token.value.array[idx] # type: ignore # mane i did is_array_assignment()
+                    is_valid = ele.validate(variables, functions)
+
+                    if len(is_valid[0]) > 0 or len(is_valid[1]) > 0:
+                        errs.append(f"Error on line {line}: the equation in this array, at index {idx} makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(is_valid[0])}\nMissing functions: {", ".join(is_valid[1])}")
+
+                    array.append(ele)
+
+                array_length = len(array)
+                token.stop = token.stop if token.stop != None else array_length
+                selected_area_len = token.stop - token.start
+
+                if token.name in variables:
+                    if array_length > selected_area_len:
+                        errs.append(f"Error on line {line}: Array of size {array_length} too big to fit into an area of {selected_area_len}.")
+                    elif selected_area_len < array_length:
+                        if token.is_string_assignment:
+                            array += [EquationToken([str(int.from_bytes(" ".encode("utf-16")))]) for i in range(array_length - selected_area_len)]
+                        else:
+                            array += [EquationToken(["0"]) for i in range(array_length - selected_area_len)]
+
+                parsed_tokens.append(PointerAccessToken(
+                    token.name,
+                    token.start,
+                    token.stop,
+                    token.step,
+                    token.assign_op,
+                    ArrayToken(array)
                 ))
+            else:
+                is_valid = token.value.validate(variables, functions) # type: ignore # come now man
+                if len(is_valid[0]) > 0 or len(is_valid[1]) > 0:
+                    errs.append(f"Error on line {line}: this equation makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(is_valid[0])}\nMissing functions: {", ".join(is_valid[1])}")
 
-            case TokenType.FUNCTION:
-                func_token: LazyFunctionToken = token # type: ignore
-                parsed_statements = parse(func_token.statements, variables, functions)
-                if parsed_statements.is_err(): errs.append(parsed_statements.msg())
-                
-                functions[func_token.name] = RigorousFunctionToken(
-                    func_token.name,
-                    func_token.args,
-                    parsed_statements.val()
-                )
+                if token.stop == None:
+                    if token.name in variables:
+                        token.stop = variables[token.name]
+                    else:
+                        errs.append(f"Error on line {line}: First-time declaration of an array that does not have an array as the value must specify the end!")
 
-            case TokenType.IF | TokenType.ELIF | TokenType.ELSE:
-                if_token: LazyIfToken = token # type: ignore
-                kind = if_token.kind_of_if
-                if kind in (IfType.ELIF, IfType.ELSE) and not if_chain:
-                    errs.append(f"Error on line {line}: {"elif" if kind == IfType.ELIF else "else"}-statement found with no immediately preceding if-statement.")
+                if token.is_single_index:
+                    parsed_tokens.append(PointerAccessToken.of(
+                        token.name,
+                        token.start,
+                        token.assign_op,
+                        token.value # type: ignore
+                    ))
+                elif token.stop != None:
+                    parsed_tokens.append(PointerAccessToken(
+                        token.name,
+                        token.start,
+                        token.stop,
+                        token.step,
+                        token.assign_op,
+                        token.value
+                    ))
 
-                equation = EquationToken.of_infix(if_token.equation.equation)
-                if equation.is_err(): errs.append(f"Error on line {line}, from the equation provided: {equation.msg()}")
+                array_length = abs((token.stop if token.stop != None else 0) - token.start)
 
-                valid_res = equation.val().validate(variables, functions.keys())
-                if len(valid_res[0]) > 0 or len(valid_res[1]) > 0:
-                    errs.append(f"Error on line {line}: this equation makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(valid_res[0])}\nMissing functions: {", ".join(valid_res[1])}")
+            if not existing_array:
+                variables[token.name] = array_length
 
-                parsed_statements = parse(if_token.statements, variables, functions)
-                if parsed_statements.is_err(): errs.append(parsed_statements.msg())
-                
-                parsed_tokens.append(RigorousIfToken(
-                    equation.val(),
-                    parsed_statements.val(),
-                    if_token.kind_of_if
-                ))
+        elif isinstance(token, LazyFunctionToken):
+            parsed_statements = parse(token.statements, variables, functions)
+            if parsed_statements.is_err(): errs.append(parsed_statements.msg())
+            
+            functions[token.name] = RigorousFunctionToken(
+                token.name,
+                token.args,
+                parsed_statements.val()
+            )
 
-            case TokenType.WHILE:
-                while_token: LazyWhileToken = token # type: ignore
-                equation = EquationToken.of_infix(while_token.equation.equation)
-                if equation.is_err(): errs.append(f"Error on line {line}, in the equation provided: {equation.msg()}")
+        elif isinstance(token, LazyIfToken):
+            kind = token.kind_of_if
+            if kind in (IfType.ELIF, IfType.ELSE) and not if_chain:
+                errs.append(f"Error on line {line}: {"elif" if kind == IfType.ELIF else "else"}-statement found with no immediately preceding if-statement.")
 
-                valid_res = equation.val().validate(variables, functions.keys())
-                if len(valid_res[0]) > 0 or len(valid_res[1]) > 0:
-                    errs.append(f"Error on line {line}: this equation makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(valid_res[0])}\nMissing functions: {", ".join(valid_res[1])}")
+            equation = EquationToken.of_infix(token.equation.equation)
+            if equation.is_err(): errs.append(f"Error on line {line}, from the equation provided: {equation.msg()}")
 
-                parsed_statements = parse(while_token.statements, variables, functions)
-                if parsed_statements.is_err(): errs.append(parsed_statements.msg())
+            valid_res = equation.val().validate(variables, functions)
+            if len(valid_res[0]) > 0 or len(valid_res[1]) > 0:
+                errs.append(f"Error on line {line}: this equation makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(valid_res[0])}\nMissing functions: {", ".join(valid_res[1])}")
 
-                parsed_tokens.append(RigorousWhileToken(
-                    equation.val(),
-                    parsed_statements.val()
-                ))
+            parsed_statements = parse(token.statements, variables, functions)
+            if parsed_statements.is_err(): errs.append(parsed_statements.msg())
+            
+            parsed_tokens.append(RigorousIfToken(
+                equation.val(),
+                parsed_statements.val(),
+                token.kind_of_if
+            ))
+
+        elif isinstance(token, LazyWhileToken):
+            equation = EquationToken.of_infix(token.equation.equation)
+            if equation.is_err(): errs.append(f"Error on line {line}, in the equation provided: {equation.msg()}")
+
+            valid_res = equation.val().validate(variables, functions)
+            if len(valid_res[0]) > 0 or len(valid_res[1]) > 0:
+                errs.append(f"Error on line {line}: this equation makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(valid_res[0])}\nMissing functions: {", ".join(valid_res[1])}")
+
+            parsed_statements = parse(token.statements, variables, functions)
+            if parsed_statements.is_err(): errs.append(parsed_statements.msg())
+
+            parsed_tokens.append(RigorousWhileToken(
+                equation.val(),
+                parsed_statements.val()
+            ))
+            
 
         if token.type() == TokenType.IF:
             if_chain = True

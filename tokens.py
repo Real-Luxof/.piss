@@ -353,11 +353,29 @@ class PointerAccessToken(Token):
     ):
         self.name = name
         self.start = start
-        self.end = stop
+        self.stop = stop
         self.step = step
         self.assign_op = assign_op
         self.value = value
-        self.is_array_assignment = isinstance(value, ArrayToken)
+
+    @classmethod
+    def of(
+        cls,
+        name: str,
+        index: int,
+        assign_op: str,
+        value: EquationToken
+    ) -> PointerAccessToken:
+        return PointerAccessToken(
+            name,
+            index,
+            index + 1,
+            1,
+            assign_op,
+            value
+        )
+
+    def is_array_assignment(self) -> bool: return isinstance(self.value, ArrayToken)
 
     def type(self) -> TokenType: return TokenType.PTR_ACCESS
 
@@ -370,16 +388,21 @@ class LazyPointerAccessToken(Token):
         start: Optional[int],
         stop: Optional[int],
         step: Optional[int],
+        is_single_index: bool,
         assign_op: str,
-        value: EquationToken | ArrayToken
+        value: EquationToken | ArrayToken,
+        is_string_assignment: bool
     ):
         self.name = name
         self.start = start
-        self.end = stop
+        self.stop = stop
         self.step = step
+        self.is_single_index = is_single_index
         self.assign_op = assign_op
         self.value = value
-        self.is_array_assignment = isinstance(value, ArrayToken)
+        self.is_string_assignment = is_string_assignment
+
+    def is_array_assignment(self) -> bool: return isinstance(self.value, ArrayToken)
 
     def type(self) -> TokenType: return TokenType.PTR_ACCESS
 
@@ -392,4 +415,27 @@ class ArrayToken(Token):
 
     @classmethod
     def of_string(cls, string: str) -> ArrayToken:
-        return ArrayToken([EquationToken([char]) for char in string])
+        return ArrayToken(
+            [EquationToken([str(int.from_bytes(char.encode("utf-16")))]) for char in string]
+        )
+
+    @classmethod
+    def of_array(cls, _: str) -> Optional[ArrayToken]:
+        """Returns lazy equation tokens!"""
+        elements = _.replace(" ", "")
+
+        array: list[EquationToken] = []
+        buffer = []
+        paren_nest = 0
+        for letter in elements:
+            if letter == "(": paren_nest += 1
+            # hey your too-many-rights isn't MY issue, it's the parser's
+            elif letter == ")": paren_nest = max(0, paren_nest - 1)
+            elif letter == "," and paren_nest == 0:
+                array.append(EquationToken(buffer))
+                buffer = []
+                continue
+            buffer.append(letter)
+
+        array.append(EquationToken(buffer))
+        return ArrayToken(array)
