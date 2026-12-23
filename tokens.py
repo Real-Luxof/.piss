@@ -1,6 +1,7 @@
 from enum import Enum
 from typing import Collection, Optional, Protocol, runtime_checkable
 from lib import Result, isint
+from re import finditer
 
 class TokenType(Enum):
     VARIABLE_DECLARATION = 1,
@@ -50,6 +51,7 @@ class VariableDeclarationToken(Token):
     def type(self) -> TokenType: return TokenType.VARIABLE_DECLARATION
 
 class EquationToken(Token):
+    REGEX = r"((?<=-)-)?(\d+|[A-Za-z]+)|\*\*|\|\||&&|<<|>>|<=|>=|==|[@#~!+\-*\/&|^<>\(\)]"
     OPS = ["+", "-", "*", "/", "%", "**", "==", "!=", "<", ">", "<=", ">=", "&", "&&", "|", "||", "^", "<<", ">>", "~", "!", "-", "@", "#"]
     UNARIES = ["-", "~", "!", "@", "#"]
     precedence = {
@@ -81,13 +83,11 @@ class EquationToken(Token):
     right_assoc = ["@", "#", "~", "!", "**"]
 
     @classmethod
-    def shunting_yard(cls, equation: list[str]) -> Result[list[str]]:
+    def shunting_yard(cls, equation: str) -> Result[list[str]]:
         processed_eq = []
-        for part in equation:
-            term = part
-            if part[0] in cls.UNARIES:
-                processed_eq.append(part[0])
-                term = part[1::]
+        print(equation)
+        for match in finditer(cls.REGEX, equation):
+            term = match[0]
 
             if "(" in term:
                 processed_eq.append(term[:term.index("(") + 1:])
@@ -120,13 +120,9 @@ class EquationToken(Token):
         next_lp_is_function: int = -1
         is_function_stack: list[int] = []
 
-        previ = ""
         negative = False
         while len(processed_eq) > 0:
             token = processed_eq.pop(0)
-            if (previ + token) in cls.OPS:
-                token = previ + token
-                previ = ""
 
             if isint(token):
                 if negative:
@@ -142,9 +138,6 @@ class EquationToken(Token):
             elif token in cls.OPS:
                 prec = cls.precedence[token]
                 right_assoc = token in cls.right_assoc
-                if (previ in cls.OPS or previ == "(" or previ == "") and token == "-":
-                    negative = True
-                    continue
 
                 while (
                     len(op_stack) > 0 and
@@ -189,7 +182,7 @@ class EquationToken(Token):
         return Result.ok(out_queue)
 
     @classmethod
-    def of_infix(cls, equation_infix: list[str]) -> Result[EquationToken]:
+    def of_infix(cls, equation_infix: str) -> Result[EquationToken]:
         token = cls.shunting_yard(equation_infix)
         if token.is_err(): return Result.err(token.msg())
         return Result.ok(EquationToken(token.val()))

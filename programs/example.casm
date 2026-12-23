@@ -1,23 +1,23 @@
-; array[0:10:1] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-rami 1 10
-rami 2 11
-rami 3 12
-rami 4 13
-rami 5 14
-rami 6 15
-rami 7 16
-rami 8 17
-rami 9 18
-rami $OUTPUT 19
+; array[0:10:1] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 91+]
+rami 1 0
+rami 2 1
+rami 3 2
+rami 4 3
+rami 5 4
+rami 6 5
+rami 7 6
+rami 8 7
+rami 9 8
+rami $OUTPUT 9
 ; array[3:4:1] = 0
 mov 0 OUTPUT
-rami $OUTPUT 13
-rami $OUTPUT 14
-rami $OUTPUT 15
-rami $OUTPUT 16
-rami $OUTPUT 17
-rami $OUTPUT 18
-rami $OUTPUT 19
-rami $OUTPUT 20
-rami $OUTPUT 21
-rami $OUTPUT 22
+rami $OUTPUT 3
+rami $OUTPUT 4
+rami $OUTPUT 5
+rami $OUTPUT 6
+rami $OUTPUT 7
+rami $OUTPUT 8
+rami $OUTPUT 9
+rami $OUTPUT 10
+rami $OUTPUT 11
+rami $OUTPUT 12

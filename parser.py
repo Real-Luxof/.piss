@@ -76,7 +76,7 @@ def parse(
             line += 1
 
         elif isinstance(token, VariableDeclarationToken):
-            maybe = EquationToken.of_infix(token.equation.equation)
+            maybe = EquationToken.of_infix("".join(token.equation.equation))
             if maybe.is_err(): errs.append(f"Error on line {line}, from the equation provided: {maybe.msg()}")
             equation = maybe.val()
 
@@ -116,12 +116,19 @@ def parse(
                 array = []
                 for idx in range(len(token.value.array)): # type: ignore # ug
                     ele = token.value.array[idx] # type: ignore # mane i did is_array_assignment()
-                    is_valid = ele.validate(variables, functions)
+                    maybe = EquationToken.of_infix("".join(ele.equation))
+                    equation: EquationToken
+                    if maybe.is_err():
+                        errs.append(f"Error on line {line}: the equation in this array, at index {idx}, has a mistake in it: {maybe.msg()}")
+                        equation = ele
+                    else:
+                        equation = maybe.val()
+                    is_valid = equation.validate(variables, functions)
 
                     if len(is_valid[0]) > 0 or len(is_valid[1]) > 0:
                         errs.append(f"Error on line {line}: the equation in this array, at index {idx} makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(is_valid[0])}\nMissing functions: {", ".join(is_valid[1])}")
 
-                    array.append(ele)
+                    array.append(equation)
 
                 array_length = len(array)
                 token.stop = token.stop if token.stop != None else array_length
@@ -150,7 +157,14 @@ def parse(
                     ArrayToken(array)
                 ))
             else:
-                is_valid = token.value.validate(variables, functions) # type: ignore # come now man
+                maybe = EquationToken.of_infix("".join(token.value.equation)) # type: ignore # come now man
+                equation: EquationToken
+                if maybe.is_err():
+                    errs.append(f"Error on line {line}: {maybe.msg()}")
+                    equation = token.value # type: ignore # seriously?
+                else:
+                    equation = maybe.val()
+                is_valid = equation.validate(variables, functions)
                 if len(is_valid[0]) > 0 or len(is_valid[1]) > 0:
                     errs.append(f"Error on line {line}: this equation makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(is_valid[0])}\nMissing functions: {", ".join(is_valid[1])}")
 
@@ -197,10 +211,11 @@ def parse(
             if kind in (IfType.ELIF, IfType.ELSE) and not if_chain:
                 errs.append(f"Error on line {line}: {"elif" if kind == IfType.ELIF else "else"}-statement found with no immediately preceding if-statement.")
 
-            equation = EquationToken.of_infix(token.equation.equation)
-            if equation.is_err(): errs.append(f"Error on line {line}, from the equation provided: {equation.msg()}")
+            maybe = EquationToken.of_infix("".join(token.equation.equation))
+            if maybe.is_err(): errs.append(f"Error on line {line}, from the equation provided: {maybe.msg()}")
 
-            valid_res = equation.val().validate(variables, functions)
+            equation = maybe.val()
+            valid_res = equation.validate(variables, functions)
             if len(valid_res[0]) > 0 or len(valid_res[1]) > 0:
                 errs.append(f"Error on line {line}: this equation makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(valid_res[0])}\nMissing functions: {", ".join(valid_res[1])}")
 
@@ -208,16 +223,17 @@ def parse(
             if parsed_statements.is_err(): errs.append(parsed_statements.msg())
             
             parsed_tokens.append(RigorousIfToken(
-                equation.val(),
+                equation,
                 parsed_statements.val(),
                 token.kind_of_if
             ))
 
         elif isinstance(token, LazyWhileToken):
-            equation = EquationToken.of_infix(token.equation.equation)
-            if equation.is_err(): errs.append(f"Error on line {line}, in the equation provided: {equation.msg()}")
+            maybe = EquationToken.of_infix("".join(token.equation.equation))
+            if maybe.is_err(): errs.append(f"Error on line {line}, in the equation provided: {maybe.msg()}")
+            equation = maybe.val()
 
-            valid_res = equation.val().validate(variables, functions)
+            valid_res = equation.validate(variables, functions)
             if len(valid_res[0]) > 0 or len(valid_res[1]) > 0:
                 errs.append(f"Error on line {line}: this equation makes use of a number of variables and/or functions that have not been declared yet.\nMissing variables: {", ".join(valid_res[0])}\nMissing functions: {", ".join(valid_res[1])}")
 
@@ -225,7 +241,7 @@ def parse(
             if parsed_statements.is_err(): errs.append(parsed_statements.msg())
 
             parsed_tokens.append(RigorousWhileToken(
-                equation.val(),
+                equation,
                 parsed_statements.val()
             ))
             

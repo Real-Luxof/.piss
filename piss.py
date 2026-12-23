@@ -295,6 +295,7 @@ def compile_tokens(
             assembly[-1] += f"[{", ".join(["".join(equation.equation) for equation in token.value.array])}]"
             for element_idx in range(len(token.value.array)):
                 element = token.value.array[element_idx]
+                print(element.equation)
                 if len(element.equation) == 1 and isint(element.equation[0]):
                     assembly.append(f"rami {element.equation[0]} {ram_idx + element_idx * step_mul}")
                     continue
@@ -320,8 +321,8 @@ def compile(file: str) -> Result[list[str]]:
     index = 0
     for key in variables_to_be_mapped.keys():
         size = variables_to_be_mapped[key]
-        index += max(1, size) # uhh non-arrays have size 0
         variables[key] = Variable(index, size)
+        index += max(1, size) # uhh non-arrays have size 0
 
     compiled = compile_tokens(AST, variables, functions)
     if compiled.is_err(): return Result.err(compiled.msg())
