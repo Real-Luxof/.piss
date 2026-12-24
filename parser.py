@@ -179,7 +179,7 @@ def parse(
                         token.name,
                         token.start,
                         token.assign_op,
-                        token.value # type: ignore
+                        equation
                     ))
                 elif token.stop != None:
                     parsed_tokens.append(PointerAccessToken(
@@ -188,7 +188,7 @@ def parse(
                         token.stop,
                         token.step,
                         token.assign_op,
-                        token.value
+                        equation
                     ))
 
                 array_length = abs((token.stop if token.stop != None else 0) - token.start)
