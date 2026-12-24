@@ -92,8 +92,8 @@ def equation_to_asm(
 
         elif token in EquationToken.OPS:
             right = operands.pop()
-            left = "" # to check if i just AND-ed booleans later
-            left_right = set((right, operands[-1]))
+            left = operands[-1] if len(operands) > 0 else ""
+            left_right = set((right, left)) # to check if i just AND-ed booleans later
             if token in ("&&", "||") and left_right.issubset(booleans):
                 token = "&" if token == "&&" else "|"
             
@@ -101,7 +101,7 @@ def equation_to_asm(
                 operands.append(do_math_quick(token, int(right)))
                 continue
 
-            elif isint(operands[-1]) and isint(right):
+            elif isint(left) and isint(right):
                 operands.append(do_math_quick(token, int(right), int(operands.pop())))
                 continue
 
@@ -193,7 +193,7 @@ def equation_to_asm(
             if right in booleans: booleans.remove(right)
             if newly_booled != "": booleans.append(reg)
 
-    if len(operands) == 1: return Result.ok([f"mov {operands[0]} OUTPUT"])
+    if len(operands) == 1 and len(asm) == 0: return Result.ok([f"mov {operands[0]} OUTPUT"])
 
     return Result.ok(asm)
 

@@ -1,14 +1,23 @@
+; A = 5
+mov 5 OUTPUT
+rami $OUTPUT 0
+; B = 6
+mov 6 OUTPUT
+rami $OUTPUT 1
 ; array[0:10:1] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 91+]
-rami 1 0
-rami 2 1
-rami 3 2
-rami 4 3
-rami 5 4
-rami 6 5
-rami 7 6
-rami 8 7
-rami 9 8
-rami 10 9
-; array[3:7:2] = 0
-rami 0 3
-rami 0 5
+rami 1 2
+rami 2 3
+rami 3 4
+rami 4 5
+rami 5 6
+rami 6 7
+rami 7 8
+rami 8 9
+rami 9 10
+rami 10 11
+; array[3:7:2] = AB+
+ramo 0 OUTPUT
+ramo 1 FREE1
++ $OUTPUT $FREE1
+rami $OUTPUT 5
+rami $OUTPUT 7
